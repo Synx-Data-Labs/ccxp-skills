@@ -6,7 +6,7 @@
 #
 #   tools                              the connector tools the skill may call, with the capability each needs
 #   check-tool <tool>                  exit 0 allowed; 4 never grantable (send, reply, forward, trash, spam, delete); 1 unknown
-#   plan [--dry-run] [--routine R] [--repo DIR]   TSV on stdin (thread_id, archive|label|draft, [label]) -> ordered calls
+#   plan [--dry-run] [--routine R] [--repo DIR]   TSV on stdin (thread_id, archive|label|draft, [label]; at most 50 threads) -> ordered calls
 #   undo <file>                        the calls that reverse an undo note (archive, label); drafts are listed for hand removal
 #
 # Capabilities (gmail.label, gmail.archive, gmail.draft) are checked only when --routine names a routine, and only
@@ -17,6 +17,7 @@ set -euo pipefail
 _IC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IC_DRAFT_LABEL="ccxp/draft-for-review"
 IC_ARCHIVE_LABEL="ccxp/archived"
+IC_MAX_BATCH=50   # one plan call, one undo note; the skill slices bigger sets into batches
 
 function ic-die() { echo "inbox-clean: $*" >&2; return "${IC_RC:-2}"; }
 
@@ -67,6 +68,7 @@ function ic-plan() {
     esac
   done
   (( k > 0 )) || { IC_RC=3 ic-die "empty plan"; return; }
+  (( k <= IC_MAX_BATCH )) || { IC_RC=4 ic-die "plan has $k threads; at most $IC_MAX_BATCH per call, split into batches"; return; }
   # an archived thread keeps a label so it stays findable
   for tid in ${archives[@]+"${archives[@]}"}; do [[ "$has_label" == *" $tid "* ]] || { labels+=("$tid"$'\t'"$IC_ARCHIVE_LABEL"); seen_cap="$seen_cap""gmail.label "; }; done
   if [ -n "$routine" ]; then

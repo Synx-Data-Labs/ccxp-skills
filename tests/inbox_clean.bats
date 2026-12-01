@@ -87,6 +87,16 @@ setup() {
   [[ "$output" == *$'MANUAL\t0a1b2c3d'* ]]
 }
 
+@test "plan accepts 50 threads and refuses 51 with exit 4 (one undo note per batch)" {
+  ok="$(for i in $(seq 1 50); do printf 'abc%03d\tarchive\n' "$i"; done)"
+  run bash "$IC" plan --dry-run <<<"$ok"
+  [ "$status" -eq 0 ]
+  run bash "$IC" plan <<<"$ok"$'\nabc051\tarchive'
+  [ "$status" -eq 4 ]
+  [[ "$output" == *"at most 50"* ]]
+  [ ! -d "$CCXP_INBOX_CLEAN_DIR" ] || [ -z "$(ls -A "$CCXP_INBOX_CLEAN_DIR")" ]
+}
+
 @test "undo refuses a tampered note; check-tool matches names literally" {
   printf 'archive\tabc123\tTRASH\n' >"$BATS_TEST_TMPDIR/bad.tsv"
   run bash "$IC" undo "$BATS_TEST_TMPDIR/bad.tsv"; [ "$status" -eq 4 ]
