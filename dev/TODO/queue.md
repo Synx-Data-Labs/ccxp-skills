@@ -95,3 +95,4 @@ reprioritize.
 - [T20261126-122285](T20261126-122285-hud-weekly-trend-one-liner.md): HUD weekly trend one-liner (queue, support, AP)
 - [T20261127-294152](T20261127-294152-hud-drop-old-queue-max-and-next-loop-text.md): HUD drops the old queue max stats and the AP next loop text
 - [T20261130-125954](T20261130-125954-hud-kpi-cell-and-project-skill-routine-steps.md): HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
+- [T20261201-120227](T20261201-120227-inbox-clean-date-sliced-full-inbox-all.md): inbox-clean date-sliced full-inbox coverage and --all

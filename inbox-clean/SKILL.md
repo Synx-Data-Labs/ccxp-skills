@@ -1,7 +1,7 @@
 ---
 name: inbox-clean
 description: Use when the user explicitly asks to clean the Gmail inbox — archive, label and draft replies for review, never send
-argument-hint: "[--window 7d] [--dry-run] [--routine <name>]"
+argument-hint: "[--window 7d] [--all] [--dry-run] [--routine <name>]"
 ---
 
 # /inbox-clean
@@ -17,6 +17,7 @@ Cleans the inbox after `/email-triage` has read it: archives noise, labels what 
 
 - `/inbox-clean`: default 7d window.
 - `--window 24h`: narrower sweep.
+- `--all`: the whole inbox, read through date slices (Read step); `--window` still narrows it.
 - `--dry-run`: print the planned calls (`bash $IC plan --dry-run`); no mutating call, no undo note.
 - `--routine <name>`: unattended run for that routine; capabilities are checked (below).
 
@@ -36,15 +37,20 @@ Cleans the inbox after `/email-triage` has read it: archives noise, labels what 
 
 ## Workflow
 
-1. **Read**: `search_threads` for `in:inbox newer_than:<window>`; classify as `/email-triage` does (notification vs actionable). Read bodies only for a thread that may need a draft; bodies never go to repo files, the journal, Slack or the plan.
+1. **Read**: `search_threads` returns at most 50 results and no `nextPageToken`, so never page by token; slice by date instead.
+   - Slices: `in:inbox newer_than:<window>` by default; with `--all`, `newer_than:4d`, `newer_than:10d older_than:4d`, `newer_than:30d older_than:10d`, `newer_than:90d older_than:30d`, `older_than:90d`.
+   - A slice that returns 50 is capped: split it into narrower `newer_than:`/`older_than:` slices until every slice returns fewer than 50.
+   - Collect thread ids from all slices and dedupe. The summed count should be near `resultCountEstimate`, which drifts between calls: a sanity check only.
+   - Skip threads already labeled `ccxp/archived` or `ccxp/needs-reply` (re-runs).
+   - Classify as `/email-triage` does (notification vs actionable). Read bodies only for a thread that may need a draft; bodies never go to repo files, the journal, Slack or the plan.
 2. **Decide**, one line per thread, TSV `thread_id<TAB>archive|label|draft[<TAB>label]`:
    - `archive`: notifications and newsletters. The script adds the `ccxp/archived` label first so the mail stays findable.
    - `label`: actionable threads that stay in the inbox, with a label in the `ccxp/` namespace such as `ccxp/needs-reply` (the script refuses any other label).
    - `draft`: only a thread that is a plain human question you can answer from the thread itself. Anything involving money, commitments, legal or a customer is `label`, not `draft`.
    - When unsure, leave the thread alone.
-3. **Plan**: pipe the TSV to `bash $IC plan [--dry-run] [--routine <name>]`. Exit 4 means a refused action, 5 a missing capability: fix the plan, never work around it. Without `--dry-run` it prints `undo=<file>`; no Gmail call before that line.
+3. **Plan**: at most 50 threads per call (the script refuses more, exit 4): one call and one undo file per batch of 50. Pipe each batch's TSV to `bash $IC plan [--dry-run] [--routine <name>]`. Exit 4 means a refused action, 5 a missing capability: fix the plan, never work around it. Without `--dry-run` it prints `undo=<file>`; no Gmail call before that line.
 4. **Apply**: make the printed calls in order, exactly as printed. The draft gets the `ccxp/draft-for-review` label right after `create_draft`.
-5. **Report** (Slack through `/slack` unless `--no-slack`): counts per action, the draft threads as Gmail links, and the undo file path. No subjects of sensitive mail, no body text.
+5. **Report** (Slack through `/slack` unless `--no-slack`): threads seen vs processed, counts per action, ids (only) of any thread whose sender could not be read so none is skipped silently, the draft threads as Gmail links, and the undo file paths. No subjects of sensitive mail, no body text.
 6. **Undo**: `bash $IC undo <file>` prints the reverse calls; drafts are listed for removal by hand.
 
 ## Notes
