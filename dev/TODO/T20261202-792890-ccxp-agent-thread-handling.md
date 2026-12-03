@@ -86,7 +86,7 @@ scheduled: 2026-11-30
 
 ## Closed
 
-Written at close (Phase 7) with the shipped PR numbers; phase 1 ships in the first implementation PR.
+Written at close (Phase 7). Progress so far: design PR 799 and phase 1 (ledger thread table, aliases, `thread` subcommands, migration; tests in `tests/ledger_threads.bats`) PR 800 are merged; phases 2-4 are split into T20261202-367677 (replies and persona), T20261202-597494 (HUD) and T20261202-316220 (docs), staged in the queue.
 
 ## Skills invoked
 
