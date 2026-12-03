@@ -74,7 +74,7 @@ scheduled: 2026-11-30
 - [x] Compatibility: `tests/ledger.bats` still passes with the schema 4 expectations; a v3 file loads unchanged and gets a `.bak` on first write.
 - [x] Phase 2: reply grouped by thread blocks, `check` handle validation, persona size under the cap (`tests/agent_pairing.bats`).
 - [x] Migration only ever run on a copy of a ledger, never on the owner's live file.
-- [x] Post-merge: owner tries grouped replies on the live ledger after the plugin update.
+- [ ] Post-merge: owner tries grouped replies on the live ledger after the plugin update (open, see Closed).
 
 ## Done criteria
 
