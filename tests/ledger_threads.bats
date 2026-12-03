@@ -302,3 +302,24 @@ threaded_ledger() {
   bash "$LEDGER" thread ask b "Q2?"
   run bash "$LEDGER" thread default; [ "$status" -eq 3 ]; [[ "$output" == *"a b"* ]]
 }
+
+@test "reply and check: a running job on a closed thread shows as unthreaded, once, and check passes" {
+  bash "$LEDGER" thread add gone --title Gone --context /ctx/g.md >/dev/null
+  bash "$LEDGER" thread add live --title Live --context /ctx/l.md >/dev/null
+  bash "$LEDGER" start 7 "orphan job" --context /ctx/r7.md --thread gone >/dev/null
+  bash "$LEDGER" start 8 "shared job" --context /ctx/r8.md --thread live >/dev/null
+  bash "$LEDGER" thread link gone job 8
+  bash "$LEDGER" thread state gone closed
+  run bash "$LEDGER" reply
+  [[ "$output" == *$'Unthreaded:\nr7 ['* ]]
+  [ "$(grep -c '^r8 \[' <<<"$output")" -eq 1 ]
+  bash "$LEDGER" reply > "$BATS_TEST_TMPDIR/c.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/c.txt"
+  [ "$status" -eq 0 ]
+}
+
+@test "thread default: a waiting thread without a question text still counts" {
+  bash "$LEDGER" thread add a --title A --context /ctx/a.md --state waiting-on-you >/dev/null
+  run bash "$LEDGER" thread default
+  [ "$status" -eq 0 ]; [ "$output" = "a" ]
+}

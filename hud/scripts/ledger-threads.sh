@@ -32,8 +32,10 @@ LEDGER_JQ_THREADS='
   def enc: split("/") | map(@uri) | join("/");
   def hm: if .started_at != "" then .started_at else "--:--" end;
   def ctxn($ind): if .context != "" then "\n" + $ind + "file://" + (.context | enc) else "\n" + $ind + "context: MISSING" end;
-  def tjobs($L; $t): [$L.running[] | select(.thread == $t.slug or (.job as $j | ($t.links.jobs | index($j)) != null))];
-  def jobthreaded($L): (.thread != "" and (.thread as $s | any($L.threads[]; .slug == $s))) or (.job as $j | any($L.threads[]; (.links.jobs | index($j)) != null));
+  def jowner($L): . as $j | (if $j.thread != "" and any($L.threads[]; .slug == $j.thread and .state != "closed") then $j.thread
+      else (first($L.threads[] | select(.state != "closed" and ((.links.jobs | index($j.job)) != null)) | .slug) // "") end);
+  def tjobs($L; $t): [$L.running[] | select(jowner($L) == $t.slug)];
+  def jobthreaded($L): jowner($L) != "";
   def tblock($L): . as $t
     | "thread \(.slug) [\(.state)] \(.title)"
     + (if .question != "" then "\n  question: \(.question)" else "" end)
@@ -282,7 +284,7 @@ ledger-thread() {
       fi ;;
     default)
       # The thread a reply without a prefix answers: the only thread waiting on the owner. Exit 3 (candidates on stderr) when none or several.
-      local w; w=$(ledger-read | jq -r '.threads[] | select(.state == "waiting-on-you" and .question != "") | .slug')
+      local w; w=$(ledger-read | jq -r '.threads[] | select(.state == "waiting-on-you") | .slug')
       local cnt=0; [[ -z "$w" ]] || cnt=$(printf '%s\n' "$w" | wc -l)
       if [[ $cnt -eq 1 ]]; then printf '%s\n' "$w"; return 0; fi
       if [[ $cnt -eq 0 ]]; then echo "ledger: no thread is waiting on you; name one" >&2
