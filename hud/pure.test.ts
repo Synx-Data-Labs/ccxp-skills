@@ -774,6 +774,17 @@ test('details AUTOPILOT: two lines, status then progress (on with holds, paused,
   expect(squash(narrow.join(''))).toBe(squash(on.join('')))
 })
 
+test('details: WORK shows thread counts by state next to parked, zero parts left out, nothing without threads', async () => {
+  const base = { running: [], lifetime_jobs: 82, parked: [{ id: 'k1' }], next_job: 83, updated_at: '' }
+  // through parseHelper (the raw helper JSON), so a junk count is normalized the way the HUD sees it
+  const row = (threads?: object) => sect(detail(withHelper({}, JSON.stringify({ ...BASE, ledger: { ...base, ...(threads ? { threads } : {}) } })) as any, 140), 'WORK')
+  expect(row({ waiting: 2, open: 5, parked: 1 })).toBe('READY │ parked 1 │ threads 2 waiting · 5 open · 1 parked')
+  expect(row({ waiting: 0, open: 3, parked: 0 })).toBe('READY │ parked 1 │ threads 3 open')
+  expect(row({ waiting: 0, open: 0, parked: 0 })).toBe('READY │ parked 1')
+  expect(row()).toBe('READY │ parked 1') // v3 ledger or an older helper: no threads key
+  expect(row({ waiting: 'x', open: -1, parked: 1.9 })).toBe('READY │ parked 1 │ threads 1 parked') // junk counts are 0, fractions floor
+})
+
 test('details: parked shows the count only, never the parked ids', async () => {
   const ids = ['k5', 'k6', 'k7', 'k8', 'k9', 'k10', 'k11', 'k12', 'k13']
   const ledger = { running: [], lifetime_jobs: 82, parked: ids.map(id => ({ id })), next_job: 83, updated_at: '' }

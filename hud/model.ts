@@ -56,6 +56,29 @@ function parseStats(x: unknown): ApStats | null {
   return { has_history: o.has_history === true, approx: o.approx === true, merged_24h: num(o.merged_24h), cycles_24h: num(o.cycles_24h), avg_merged_24h: num(o.avg_merged_24h), trend }
 }
 
+/** Thread counts by state from the helper's `ledger.threads` ({waiting, open, parked}); anything else (v3 ledger, old helper) is absent. */
+function parseThreadCounts(x: unknown): { waiting: number; open: number; parked: number } | undefined {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return undefined
+  const t = x as Record<string, unknown>
+  const whole = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
+  return { waiting: whole(t.waiting), open: whole(t.open), parked: whole(t.parked) }
+}
+
+/** `threads 2 waiting · 5 open · 1 parked`: zero parts left out, nothing when there is no thread; waiting on the owner is yellow. */
+function threadSegs(t: { waiting: number; open: number; parked: number } | undefined): Seg[] | null {
+  if (!t || t.waiting + t.open + t.parked === 0) return null
+  const parts: Seg[] = []
+  const add = (n: number, label: string, color?: Seg['color']) => {
+    if (n === 0) return
+    if (parts.length > 0) parts.push({ text: ' · ', dim: true })
+    parts.push({ text: `${n} ${label}`, ...(color ? { color } : {}) })
+  }
+  add(t.waiting, 'waiting', 'warning')
+  add(t.open, 'open')
+  add(t.parked, 'parked')
+  return [{ text: 'threads ' }, ...parts]
+}
+
 function parseJobStats(x: unknown): JobStats | null {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return null
   const o = x as Record<string, unknown>
@@ -152,6 +175,7 @@ export function parseHelper(stdout: string): HelperData | null {
         ? l.parked.map(x => (typeof x === 'string' ? x : typeof x === 'object' && x !== null ? (x as Record<string, unknown>).id : null))
         : Array.isArray(l.parked_ids) ? l.parked_ids : [])
         .filter((x): x is string => typeof x === 'string').map(id => ({ id })),
+      threads: parseThreadCounts(l.threads),
       next_job: num(l.next_job),
       updated_at: str(l.updated_at),
     }
@@ -1299,7 +1323,8 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
     const state = jobState(led.running.filter(j => !isApJob(j)).length)
     const parked = led.parked.length
     const js = jobStatsSegs(led.stats)
-    jobCells.push(one('state', [{ text: state.text, color: state.color }]), one('parked', [{ text: `parked ${parked}`, dim: parked === 0 }]), js ? one('jobs24', js) : null)
+    const thr = threadSegs(led.threads)
+    jobCells.push(one('state', [{ text: state.text, color: state.color }]), one('parked', [{ text: `parked ${parked}`, dim: parked === 0 }]), thr ? one('threads', thr) : null, js ? one('jobs24', js) : null)
   }
   const dopSegs = dopDetailSegs(h)
   // Holds (the state file's `.holds`, via the queue breakdown): only while there is an autopilot record (on, paused, idle), and only above 0.

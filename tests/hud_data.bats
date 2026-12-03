@@ -257,6 +257,23 @@ EOT
   [ "$(jq -r .ledger <<<"$output")" = "null" ]
 }
 
+@test "--json: ledger.threads counts threads by state (closed ones not counted); a v3 ledger has zeros" {
+  local repo; repo=$(_make_repo r-threads)
+  bash "$REPO_ROOT/hud/scripts/ledger.sh" start 230 "do it"
+  run _hud "$repo" --json
+  [ "$(jq -c .ledger.threads <<<"$output")" = '{"waiting":0,"open":0,"parked":0}' ]
+  local L="$REPO_ROOT/hud/scripts/ledger.sh"
+  bash "$L" thread add a --title A >/dev/null 2>&1
+  bash "$L" thread add b --title B >/dev/null 2>&1
+  bash "$L" thread add c --title C >/dev/null 2>&1
+  bash "$L" thread add d --title D >/dev/null 2>&1
+  bash "$L" thread ask a "Which?"
+  bash "$L" thread state c parked
+  bash "$L" thread state d closed
+  run _hud "$repo" --json
+  [ "$(jq -c .ledger.threads <<<"$output")" = '{"waiting":1,"open":1,"parked":1}' ]
+}
+
 @test "--json: last_input_at is the cache file mtime, 0 when there is none" {
   local repo; repo=$(_make_repo r-lastat)
   run _hud "$repo" --json

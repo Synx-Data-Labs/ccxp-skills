@@ -418,7 +418,11 @@ sl-ledger-json() {
                | (if type == "string" then {id: .} elif type == "object" then . else {} end)
                | select(.id | strings) | {id}],
       running: [(.running // [])[] | select(type == "object")
-                | {job: (.job | numbers // 0), title: (.title | strings // ""), flags: (.flags | strings // "")}]}
+                | {job: (.job | numbers // 0), title: (.title | strings // ""), flags: (.flags | strings // "")}],
+      threads: ((.threads | if type == "array" then . else [] end) as $t
+                | {waiting: ([$t[] | select(type == "object" and .state == "waiting-on-you")] | length),
+                   open: ([$t[] | select(type == "object" and .state == "open")] | length),
+                   parked: ([$t[] | select(type == "object" and .state == "parked")] | length)})}
     + (if $st then {stats: $st} else {} end)' "$f" 2>/dev/null || true
 }
 
