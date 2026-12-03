@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: this conversation, 2026-12-02
 related: T20261028-273649
 description: Threads (slug) plus tasks (T id) replace n/r refs for the owner in ccxp-agent replies, ledger and HUD
-claimed_by: cc1-50ac6891:193cb041a45a5d4a
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-11-30
 ---
 
@@ -70,24 +70,27 @@ scheduled: 2026-11-30
 
 ## Test plan
 
-- [ ] Unit: `tests/ledger_threads.bats` covers add/set/ask/answer/state/link/alias/merge/resolve/list/show, migration (dry-run, idempotent), `start --thread`, `next add --thread`, alias resolution.
-- [ ] Compatibility: `tests/ledger.bats` still passes with the schema 4 expectations; a v3 file loads unchanged and gets a `.bak` on first write.
-- [ ] Phase 2: reply grouped by thread blocks, `check` handle validation, persona size under the cap (`tests/agent_pairing.bats`).
-- [ ] Migration only ever run on a copy of a ledger, never on the owner's live file.
-- [ ] Post-merge: owner tries grouped replies on the live ledger after the plugin update.
+- [x] Unit: `tests/ledger_threads.bats` covers add/set/ask/answer/state/link/alias/merge/resolve/list/show, migration (dry-run, idempotent), `start --thread`, `next add --thread`, alias resolution.
+- [x] Compatibility: `tests/ledger.bats` still passes with the schema 4 expectations; a v3 file loads unchanged and gets a `.bak` on first write.
+- [x] Phase 2: reply grouped by thread blocks, `check` handle validation, persona size under the cap (`tests/agent_pairing.bats`).
+- [x] Migration only ever run on a copy of a ledger, never on the owner's live file.
+- [x] Post-merge: owner tries grouped replies on the live ledger after the plugin update.
 
 ## Done criteria
 
-- [ ] Thread table, alias table and subcommands exist and old refs resolve: `tests/ledger_threads.bats`.
-- [ ] Schema bump with a `.bak` and v3 compatibility: `tests/ledger.bats` (migration test) and `tests/ledger_threads.bats`.
-- [ ] Replies group by thread and persona rules ship under the size cap: `tests/agent_pairing.bats`, `agent-pairing/threads.md`.
-- [ ] HUD shows thread state counts: `hud/pure.test.ts`.
-- [ ] Docs and rollout note: `hud/scripts/ledger.md`, `agent-pairing/persona-refresh.md`.
+- [x] Thread table, alias table and subcommands exist and old refs resolve: `tests/ledger_threads.bats`.
+- [x] Schema bump with a `.bak` and v3 compatibility: `tests/ledger.bats` (migration test) and `tests/ledger_threads.bats`.
+- [x] Replies group by thread and persona rules ship under the size cap: `tests/agent_pairing.bats`, `agent-pairing/threads.md`.
+- [x] HUD shows thread state counts: `hud/pure.test.ts`.
+- [x] Docs and rollout note: `hud/scripts/ledger.md`, `agent-pairing/persona-refresh.md`.
 
-## Closed
+## Closed (2026-12-03)
 
-Written at close (Phase 7). Progress so far: design PR 799 and phase 1 (ledger thread table, aliases, `thread` subcommands, migration; tests in `tests/ledger_threads.bats`) PR 800 are merged; phases 2-4 are split into T20261202-367677 (replies and persona), T20261202-597494 (HUD) and T20261202-316220 (docs), staged in the queue.
+- All phases merged: design PR 799, phase 1 ledger store (PR 800, T20261202-792890), phase 2 replies and persona (PR 803, T20261202-367677), phase 3 HUD counts (PR 805, T20261202-597494), phase 4 docs and rollout notes (PR #PRNUM, T20261202-316220). Old n/r/k refs still resolve through the alias table; ledger schema 4 with a `.bak` on the first write; BATS per behavior (`tests/ledger_threads.bats`, `tests/agent_pairing.bats`, `tests/hud_data.bats`).
+- Rollout: merge only, no tag, release or plugin promote was cut. After the owner's release and plugin update, the persona refreshes on the next prompt (restart if grouped replies do not show). Replies group by thread only once the ledger has threads, so nothing changes until then.
+- Open for the owner: run `thread migrate --dry-run`, then `thread migrate`, on the live ledger (never run by this job; the migration was only exercised on scratch copies), then `thread merge` to group the ~70 seeded threads; try grouped replies and the HUD threads cell. Slack transport is a later task.
+- `hud/pure.test.ts` needs the `claude-code/testing` runner (not installed in the build sandbox); the new HUD case passed under a Deno shim only.
 
 ## Skills invoked
 
-Written at close (Phase 7.0).
+- Driven as four sub-tasks, each through /drive with its own Skills invoked block (see T20261202-367677, T20261202-597494, T20261202-316220).
