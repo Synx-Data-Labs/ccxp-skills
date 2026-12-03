@@ -188,3 +188,18 @@ JSON
   [ "$status" -eq 0 ]; [[ "$output" == *"both threads have an open question"* ]]
   [ "$(bash "$LEDGER" thread show b --json | jq -r .question)" = "qb" ]
 }
+
+@test "review fixes 2: migrate links a job once; a parked source never parks the target; set --question empty ends the wait; adopt warns when a question exists" {
+  mkdir -p "$(dirname "$CCXP_LEDGER_FILE")"
+  echo '{"schema":3,"next":[{"ref":"n1","text":"first","context":"/c/n1-r45-aaa.md"},{"ref":"n2","text":"second","context":"/c/n2-r45-bbb.md"}],"ref_counters":{"n":2}}' > "$CCXP_LEDGER_FILE"
+  bash "$LEDGER" thread migrate >/dev/null
+  [ "$(bash "$LEDGER" thread show bbb --json | jq -c .links.jobs)" = "[]" ]
+  bash "$LEDGER" thread add o1 --title O; bash "$LEDGER" thread add p1x --title P --state parked --question pq
+  bash "$LEDGER" thread merge p1x o1 2>/dev/null
+  [ "$(bash "$LEDGER" thread show o1 --json | jq -r '.state')" = "open" ]
+  bash "$LEDGER" thread ask o1 "q"; bash "$LEDGER" thread set o1 --question ""
+  [ "$(bash "$LEDGER" thread show o1 --json | jq -r '.state')" = "open" ]
+  bash "$LEDGER" thread ask o1 "q2"
+  run bash "$LEDGER" next add "late" --context /c/n3-x.md --thread o1
+  [[ "$output" == *"already has an open question"* ]]
+}

@@ -79,6 +79,8 @@ thread-args() {
 # $1 slug-or-ref, $2 next ref (n<k>): make the Next item the thread's open question and alias n<k> to the thread.
 thread-adopt-next() {
   local th; th=$(thread-resolve "$1") || { echo "ledger: unknown thread: $1" >&2; return 2; }
+  ledger-read | jq -e --arg s "$th" '.threads[] | select(.slug == $s and .question != "")' >/dev/null 2>&1 \
+    && echo "ledger: warning: thread $th already has an open question; $2 is aliased to it but is not the question (answer the thread first)" >&2
   ledger-update '(.next | map(select(.ref == $r)) | .[0]) as $it
     | .aliases[$r] = $s
     | .threads |= map(if .slug == $s then
@@ -113,7 +115,7 @@ def add($ref; $text; $ctx; $state; $title):
                   question_ref: (if $state == "waiting-on-you" then $ref else "" end),
                   question_at: (if $state == "waiting-on-you" then $now else "" end),
                   links: {tasks: (if ($p.t // "") != "" then ["T" + $p.t] else [] end), prs: [],
-                          jobs: (if ($p.r // "") != "" then [($p.r | tonumber)] else [] end), decisions: []},
+                          jobs: (if ($p.r // "") != "" and (($st.threads | map(.links.jobs[]) | index($p.r | tonumber)) == null) then [($p.r | tonumber)] else [] end), decisions: []},
                   briefing: $ctx, created_at: $now, updated_at: $now}]
   | .aliases[$ref] = $slug
   | (if ($p.r // "") != "" and .aliases["r" + ($p.r | tonumber | tostring)] == null then .aliases["r" + ($p.r | tonumber | tostring)] = $slug else . end);
@@ -168,7 +170,8 @@ ledger-thread() {
         '(if $ht then {title: $t} else {} end) + (if $hq then {question: $q, question_ref: ""} else {} end)
          + (if $hs then {state: $s} else {} end) + (if $hc then {briefing: $c} else {} end)')
       ledger-update '.threads |= map(if .slug == $s then . + $x + {updated_at: $now}
-          + (if ($x | has("question")) then {question_at: (if $x.question == "" then "" else $now end)} else {} end) else . end)' \
+          + (if ($x | has("question")) then {question_at: (if $x.question == "" then "" else $now end)} else {} end)
+          | (if ($x | has("question")) and $x.question == "" and ($x | has("state") | not) and .state == "waiting-on-you" then .state = "open" else . end) else . end)' \
         --arg s "$th" --argjson x "$x" ;;
     ask)
       local th q; th=$(thread-resolve "${1:-}") || { echo "ledger: unknown thread: ${1:-}" >&2; return 1; }
@@ -218,7 +221,7 @@ ledger-thread() {
             .links.tasks = ((.links.tasks + $F.links.tasks) | unique) | .links.prs = ((.links.prs + $F.links.prs) | unique)
             | .links.jobs = ((.links.jobs + $F.links.jobs) | unique) | .links.decisions = ((.links.decisions + $F.links.decisions) | unique)
             | (if .question == "" and $F.question != "" then .question = $F.question | .question_ref = $F.question_ref | .question_at = $F.question_at
-                 | .state = (if .state == "open" then $F.state else .state end) else . end)
+                 | .state = (if .state == "open" and $F.state == "waiting-on-you" then "waiting-on-you" else .state end) else . end)
             | (if .briefing == "" then .briefing = $F.briefing else . end) | .updated_at = $now else . end)
           | .threads |= map(select(.slug != $f))
           | .aliases |= with_entries(if .value == $f then .value = $i else . end)
