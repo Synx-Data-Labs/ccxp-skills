@@ -86,7 +86,7 @@ scheduled: 2026-11-30
 
 ## Closed (2026-12-03)
 
-- All phases merged: design PR 799, phase 1 ledger store (PR 800, T20261202-792890), phase 2 replies and persona (PR 803, T20261202-367677), phase 3 HUD counts (PR 805, T20261202-597494), phase 4 docs and rollout notes (PR #PRNUM, T20261202-316220). Old n/r/k refs still resolve through the alias table; ledger schema 4 with a `.bak` on the first write; BATS per behavior (`tests/ledger_threads.bats`, `tests/agent_pairing.bats`, `tests/hud_data.bats`).
+- All phases merged: design PR 799, phase 1 ledger store (PR 800, T20261202-792890), phase 2 replies and persona (PR 803, T20261202-367677), phase 3 HUD counts (PR 805, T20261202-597494), phase 4 docs and rollout notes (PR #807, T20261202-316220). Old n/r/k refs still resolve through the alias table; ledger schema 4 with a `.bak` on the first write; BATS per behavior (`tests/ledger_threads.bats`, `tests/agent_pairing.bats`, `tests/hud_data.bats`).
 - Rollout: merge only, no tag, release or plugin promote was cut. After the owner's release and plugin update, the persona refreshes on the next prompt (restart if grouped replies do not show). Replies group by thread only once the ledger has threads, so nothing changes until then.
 - Open for the owner: run `thread migrate --dry-run`, then `thread migrate`, on the live ledger (never run by this job; the migration was only exercised on scratch copies), then `thread merge` to group the ~70 seeded threads; try grouped replies and the HUD threads cell. Slack transport is a later task.
 - `hud/pure.test.ts` needs the `claude-code/testing` runner (not installed in the build sandbox); the new HUD case passed under a Deno shim only.
