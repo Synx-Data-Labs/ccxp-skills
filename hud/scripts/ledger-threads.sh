@@ -27,6 +27,7 @@ THREAD_STATES="open waiting-on-you parked closed"
 # jq defs shared by reply/render when the ledger has threads: a thread block per open, waiting or parked thread (closed ones are
 # hidden), its running jobs as indented r<n> rows, then an "Unthreaded:" group for rows that no thread owns. A Next or parked item
 # whose old ref has an alias is owned by that thread (it is the thread's question, or folded into it). Callers pass the normalized ledger as $L.
+# shellcheck disable=SC2034 # used by ledger.sh (reply)
 LEDGER_JQ_THREADS='
   def enc: split("/") | map(@uri) | join("/");
   def hm: if .started_at != "" then .started_at else "--:--" end;
@@ -282,8 +283,10 @@ ledger-thread() {
     default)
       # The thread a reply without a prefix answers: the only thread waiting on the owner. Exit 3 (candidates on stderr) when none or several.
       local w; w=$(ledger-read | jq -r '.threads[] | select(.state == "waiting-on-you" and .question != "") | .slug')
-      if [[ -n "$w" && $(printf '%s\n' "$w" | wc -l) -eq 1 ]]; then printf '%s\n' "$w"; return 0; fi
-      [[ -z "$w" ]] && echo "ledger: no thread is waiting on you; name one" >&2 || { echo "ledger: several threads wait on you, name one: $(printf '%s' "$w" | tr '\n' ' ')" >&2; }
+      local cnt=0; [[ -z "$w" ]] || cnt=$(printf '%s\n' "$w" | wc -l)
+      if [[ $cnt -eq 1 ]]; then printf '%s\n' "$w"; return 0; fi
+      if [[ $cnt -eq 0 ]]; then echo "ledger: no thread is waiting on you; name one" >&2
+      else echo "ledger: several threads wait on you, name one: $(printf '%s' "$w" | tr '\n' ' ')" >&2; fi
       return 3 ;;
     migrate) thread-migrate "$@" ;;
     *) echo "usage: ledger.sh thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate (see hud/scripts/ledger-threads.sh)" >&2; return 2 ;;
