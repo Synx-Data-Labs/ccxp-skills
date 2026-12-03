@@ -44,7 +44,7 @@
 #   ledger.sh input|action add|done   DEPRECATED aliases of next add|done
 #   ledger.sh ref next <n|s|k>    allocate and print the next ref (for s and k)
 #   ledger.sh ref bump <ref>      raise that prefix's counter to at least this number (n22)
-#   ledger.sh thread add|set|ask|answer|state|link|alias|merge|resolve|list|show|migrate   thread handles (slug + task); see ledger-threads.sh
+#   ledger.sh thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate   thread handles (slug + task); see ledger-threads.sh
 #       start and next add also take [--thread <slug|n<k>|r<n>|k<n>>]; CCXP_THREAD in the environment is the default for start
 #   ledger.sh show [--brief]      print the ledger JSON, or one summary line (never fails)
 #   ledger.sh authz list [--json]            one TSV line per key: key value note quote date (unlisted keys read as no)
@@ -1246,7 +1246,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> [--thread t] | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
   esac
 }
 
