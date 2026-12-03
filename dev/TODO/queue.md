@@ -95,5 +95,3 @@ reprioritize.
 - [T20261126-122285](T20261126-122285-hud-weekly-trend-one-liner.md): HUD weekly trend one-liner (queue, support, AP)
 - [T20261127-294152](T20261127-294152-hud-drop-old-queue-max-and-next-loop-text.md): HUD drops the old queue max stats and the AP next loop text
 - [T20261130-125954](T20261130-125954-hud-kpi-cell-and-project-skill-routine-steps.md): HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
-- [T20261202-792890](T20261202-792890-ccxp-agent-thread-handling.md): Add thread handling to ccxp-agent (thread + task replace n and r)
-- [T20261202-316220](T20261202-316220-thread-docs-glossary.md): Thread handling phase 4: docs, glossary and rollout notes
