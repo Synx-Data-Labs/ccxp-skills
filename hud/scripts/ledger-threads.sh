@@ -43,7 +43,7 @@ thread-resolve() {
     ($h | norm) as $k
     | if (.threads | map(.slug) | index($h)) != null then $h
       elif (.aliases[$k] as $t | $t != null and (.threads | map(.slug) | index($t)) != null) then .aliases[$k]
-      elif ($h | test("^t[0-9]{8}-[0-9]{6}$")) then
+      elif ($h | test("^t([0-9]{8}-[0-9]{6}|[0-9]{1,6})$")) then
         ([.threads[] | select(.links.tasks | index($h | ascii_upcase)) | .slug]) as $m
         | if ($m | length) == 1 then $m[0] elif ($m | length) > 1 then "AMBIGUOUS" else empty end
       else empty end' 2>/dev/null | {
@@ -116,7 +116,7 @@ def add($ref; $text; $ctx; $state; $title):
                           jobs: (if ($p.r // "") != "" then [($p.r | tonumber)] else [] end), decisions: []},
                   briefing: $ctx, created_at: $now, updated_at: $now}]
   | .aliases[$ref] = $slug
-  | (if ($p.r // "") != "" then .aliases["r" + ($p.r | tonumber | tostring)] = $slug else . end);
+  | (if ($p.r // "") != "" and .aliases["r" + ($p.r | tonumber | tostring)] == null then .aliases["r" + ($p.r | tonumber | tostring)] = $slug else . end);
 reduce .next[] as $n (.;
   if (.aliases[$n.ref] != null) then . else add($n.ref; $n.text; $n.context; "waiting-on-you"; "") end)
 | reduce .parked[] as $k (.;
@@ -195,7 +195,8 @@ ledger-thread() {
         decision) val=$(decisions-id "$val") || return 2; key=decisions ;;
         *) echo "usage: ledger.sh thread link <handle> task|pr|job|decision <value>" >&2; return 2 ;;
       esac
-      ledger-update '.threads |= map(if .slug == $s then .links[$k] = ((.links[$k] + [$v]) | unique) | .updated_at = $now else . end)
+      ledger-update '(if $k == "jobs" then .threads |= map(if .slug != $s then .links.jobs -= [$v] else . end) else . end)
+        | .threads |= map(if .slug == $s then .links[$k] = ((.links[$k] + [$v]) | unique) | .updated_at = $now else . end)
         | (if $k == "jobs" then .aliases["r" + ($v | tostring)] = $s | .running |= map(if .job == $v then .thread = $s else . end) else . end)' \
         --arg s "$th" --arg k "$key" --argjson v "$([[ "$key" == jobs ]] && echo "$val" || jq -nc --arg v "$val" '$v')" ;;
     alias)
@@ -209,7 +210,10 @@ ledger-thread() {
       local from into; from=$(thread-resolve "${1:-}") || { echo "ledger: unknown thread: ${1:-}" >&2; return 1; }
       into=$(thread-resolve "${2:-}") || { echo "ledger: unknown thread: ${2:-}" >&2; return 1; }
       [[ "$from" != "$into" ]] || { echo "ledger: cannot merge a thread into itself" >&2; return 2; }
-      ledger-update '(.threads[] | select(.slug == $f)) as $F
+      ledger-read | jq -e --arg f "$from" --arg i "$into" '(.threads[] | select(.slug == $f)) as $F | (.threads[] | select(.slug == $i)) as $I
+        | $F.question != "" and $I.question != ""' >/dev/null 2>&1 \
+        && echo "ledger: warning: both threads have an open question; $into keeps its own, the question of $from is dropped (answer or move it first)" >&2
+      ledger-update '(first(.threads[] | select(.slug == $f)) // error("gone")) as $F
         | .threads |= map(if .slug == $i then
             .links.tasks = ((.links.tasks + $F.links.tasks) | unique) | .links.prs = ((.links.prs + $F.links.prs) | unique)
             | .links.jobs = ((.links.jobs + $F.links.jobs) | unique) | .links.decisions = ((.links.decisions + $F.links.decisions) | unique)
