@@ -35,4 +35,5 @@ source skill / phase / doc.
 - **quality-probe** — a record-and-warn skill that measures per-task code metrics (shellcheck, coverage, complexity, duplication, code-scanning alerts) on touched files into an append-only scoreboard.
 - **ratchet** — a discipline where a metric may only hold or improve, never regress; considered as the quality-probe's name but rejected because its posture is record+warn, not a hard gate.
 - **record + warn** — a non-blocking posture: record the metric and emit a loud warning on regression, but let the merge proceed (contrast with a hard gate).
+- **thread (owner handle)** — a named topic in the ccxp-agent ledger (slug such as `kind-arm64`) with a state, at most one open question, links to tasks, PRs and jobs, and a briefing file; with the task id (`T<id>`) it replaces the old n/r/k refs, and the owner answers per thread with `<handle>: <answer>` (`agent-pairing/threads.md`, `hud/scripts/ledger.md`).
 - **Slack escalation protocol** — the configured-channel-based gate where `/drive` posts design questions, blockers, and scope checks, tracking replies in `.claude/state/drive-threads.json` (`/drive`, `DRIVE_ESCALATION_CHANNEL_ID`).

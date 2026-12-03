@@ -47,4 +47,5 @@ There is no manual update command: `/ccxp-skills:update` and the `/agent-pairing
 - The persona's reference-id prose moved to `agent-pairing/threads.md`; the persona keeps a few lines (thread blocks, `handle: answer` routing, `thread default`).
 - After the plugin update the next prompt refreshes `<profile>/agents/ccxp-agent.md` (a `.bak-*` is kept); restart Claude Code if grouped replies do not show.
 - Replies group by thread only once the ledger has threads; a ledger without threads prints the old flat layout, so nothing changes until `thread migrate` or `thread add` is run.
-- Rollback: revert the PR and restore `ccxp-agent.md.bak-*` (the next refresh would otherwise reinstall the bundled persona); a ledger already holding threads needs its `ccxp-ledger.json.bak-*` for an older script.
+- Rollback: revert the PR(s); the persona refresh keeps `ccxp-agent.md.bak-*` and the schema bump keeps `ccxp-ledger.json.bak-*`. A schema 3 script refuses to write a v4 file, so after a thread was created restore the ledger `.bak`; restore the persona `.bak` too, or set `CCXP_PERSONA_AUTO_REFRESH=0`, since the next refresh would otherwise reinstall the bundled persona.
+- This job cuts no tag, release or plugin promote; the owner's release and plugin update bring the persona. `thread migrate` on the live ledger is the owner's decision after the update.
