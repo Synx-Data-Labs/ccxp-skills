@@ -323,3 +323,10 @@ threaded_ledger() {
   run bash "$LEDGER" thread default
   [ "$status" -eq 0 ]; [ "$output" = "a" ]
 }
+
+@test "check: prose that starts with the word thread is not read as a thread handle" {
+  bash "$LEDGER" next add "Item" --context /ctx/n1-i.md >/dev/null
+  printf 'thread foo is the topic\n**n1** Item\n' > "$BATS_TEST_TMPDIR/p.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/p.txt"
+  [ "$status" -eq 0 ]
+}

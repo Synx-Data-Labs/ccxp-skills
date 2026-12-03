@@ -464,7 +464,7 @@ ledger-check() {
     (.parked[] | select(.id as $r | $L.aliases[$r] == null) | .id)] | .[]' | sort -u)
   local known; known=$(ledger-read | jq -r '[(.running[] | "r\(.job)"), (.next[] | .ref), (.parked[] | .id), (.aliases | keys[])] | .[]' | sort -u)
   local twant tgot; twant=$(ledger-read | jq -r '.threads[] | select(.state != "closed") | .slug' | sort -u)
-  tgot=$(printf '%s\n' "$draft" | sed -nE 's/^[[:space:]]*([-*+]|[0-9]+[.)])?[[:space:]]*[*_]*thread[[:space:]]+([a-z0-9][a-z0-9._-]*)([^a-z0-9._-].*)?$/\2/p' | sort -u)
+  tgot=$(printf '%s\n' "$draft" | sed -nE 's/^[[:space:]]*([-*+]|[0-9]+[.)])?[[:space:]]*[*_]*thread[[:space:]]+([a-z0-9][a-z0-9._-]*)[[:space:]]+\[(open|waiting-on-you|parked|closed)\].*$/\2/p' | sort -u)
   got=$(printf '%s\n' "$draft" | sed -nE 's/^[[:space:]]*([-*+]|[0-9]+[.)])?[[:space:]]*[*_]*([rnk][0-9]{1,9})([^0-9A-Za-z].*)?$/\2/p' \
     | sed -E 's/^([rnk])0+([0-9])/\1\2/' | sort -u)
   missing=$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed '/^$/d')
