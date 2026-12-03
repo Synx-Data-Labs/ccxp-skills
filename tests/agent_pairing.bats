@@ -757,7 +757,7 @@ install_outdated_agent() {
   [ -f "$d" ]
   grep -q '^## Routing owner answers$' "$d"
   grep -q 'Unique and stable' "$d"
-  grep -q 'thread.md\|threads.md' "$REPO_ROOT/agent-pairing/SKILL.md"
+  grep -q 'threads.md' "$REPO_ROOT/agent-pairing/SKILL.md"
   grep -q 'Thread handling rollout' "$REPO_ROOT/agent-pairing/persona-refresh.md"
   [ "$(wc -c < "$f")" -lt 48500 ]
 }
