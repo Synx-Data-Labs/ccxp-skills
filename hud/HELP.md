@@ -58,7 +58,7 @@ Context LEFT in this session, as a percent and a bar: `ctx 64% ▓▓▓▓▓�
 
 ## jobs | ready, working
 
-Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` adds `parked N` and a 24 hour job count. Switch: `jobs`.
+Background jobs from the job ledger: green `READY` = no job is running, yellow `WORKING (N)` = N jobs running now. Source: the ledger file `hud/scripts/ledger.sh` writes (`ccxp-ledger.json` in the profile dir), not the engine's agent list. No ledger, no cell. `/hud details` adds `parked N`, thread counts (`threads 2 waiting · 5 open · 1 parked`, only when the ledger has threads) and a 24 hour job count. Switch: `jobs`.
 
 ## queue
 
@@ -120,7 +120,7 @@ Opt-in: how much of your Claude subscription's usage window is left, when it wou
 - `BUILD` CI (red when failing), nightly
 - `SUPPORT` customer issues (when configured)
 - `AUTOPILOT` two lines: status (on / paused / off, `max_dop` use with running cycles, red `stalled 2d` when the loop is overdue), then progress (24h merged and loops, average per day, `N held by autopilot`)
-- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then parked and the 24 hour job count (all jobs started, autopilot cycles included). The one-row band's READY / WORKING still counts every running job
+- `WORK` everything the autopilot does not run: READY / WORKING counts only jobs without the `autopilot` flag, then parked, thread counts by state (waiting on you, open, parked; hidden without threads) and the 24 hour job count (all jobs started, autopilot cycles included). The one-row band's READY / WORKING still counts every running job
 - `QUEUE` the task queue breakdown
 - `TREND` the weekly queue, support and AP lines in full
 - `RELEASE` the plugin's GitHub address, the version, and the count of unreleased commits
