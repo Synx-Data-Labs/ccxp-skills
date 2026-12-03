@@ -15,6 +15,7 @@
 #   ledger.sh thread alias <old ref> <handle>     make an old n/r/k ref (or any lower-case name) resolve to the thread
 #   ledger.sh thread merge <from> <into>          fold one thread into another (links, aliases, jobs move; <from> stays as an alias)
 #   ledger.sh thread resolve <handle>             print the slug; exit 1 unknown, 3 ambiguous (a T id linked from several threads)
+#   ledger.sh thread default                      print the one thread waiting on you (the target of a reply with no prefix); exit 3 when none or several
 #   ledger.sh thread list [--json] [--state s]    TSV: slug, state, title, question
 #   ledger.sh thread show <handle> [--json]
 #   ledger.sh thread migrate [--dry-run]          seed threads from existing Next and parked items (idempotent; Done items are history)
@@ -22,6 +23,30 @@
 # Titles and paths only, NEVER secrets.
 
 THREAD_STATES="open waiting-on-you parked closed"
+
+# jq defs shared by reply/render when the ledger has threads: a thread block per open, waiting or parked thread (closed ones are
+# hidden), its running jobs as indented r<n> rows, then an "Unthreaded:" group for rows that no thread owns. A Next or parked item
+# whose old ref has an alias is owned by that thread (it is the thread's question, or folded into it). Callers pass the normalized ledger as $L.
+LEDGER_JQ_THREADS='
+  def enc: split("/") | map(@uri) | join("/");
+  def hm: if .started_at != "" then .started_at else "--:--" end;
+  def ctxn($ind): if .context != "" then "\n" + $ind + "file://" + (.context | enc) else "\n" + $ind + "context: MISSING" end;
+  def tjobs($L; $t): [$L.running[] | select(.thread == $t.slug or (.job as $j | ($t.links.jobs | index($j)) != null))];
+  def jobthreaded($L): (.thread != "" and (.thread as $s | any($L.threads[]; .slug == $s))) or (.job as $j | any($L.threads[]; (.links.jobs | index($j)) != null));
+  def tblock($L): . as $t
+    | "thread \(.slug) [\(.state)] \(.title)"
+    + (if .question != "" then "\n  question: \(.question)" else "" end)
+    + (if (.links.tasks | length) > 0 then "\n  tasks: \(.links.tasks | join(" "))" else "" end)
+    + (if (.links.prs | length) > 0 then "\n  PRs: \(.links.prs | join(" "))" else "" end)
+    + (if .briefing != "" then "\n  file://" + (.briefing | enc) else "\n  briefing: MISSING" end)
+    + ([tjobs($L; $t)[] | "\n  r\(.job) [\(hm)] \(.title)\(tasknote)" + ctxn("    ")] | join(""));
+  def tgroup($L; $name; $st): [$L.threads[] | select(.state == $st)] | (if $st == "waiting-on-you" then sort_by(.question_at) else . end)
+    | if length == 0 then empty else $name + " (\(length))\n" + (map(tblock($L)) | join("\n")) + "\n" end;
+  def unthreaded($L): ([$L.running[] | select(jobthreaded($L) | not) | "r\(.job) [\(hm)] \(.title)\(tasknote)" + ctxn("  ")]
+      + [$L.next[] | select(.ref as $r | $L.aliases[$r] == null) | "\(.ref) \(.text)" + ctxn("  ")]
+      + [$L.parked[] | select(.id as $r | $L.aliases[$r] == null) | .id + (if .title then " " + .title else "" end) + ctxn("  ")])
+    | if length == 0 then empty else "Unthreaded:\n" + join("\n") + "\n" end;
+'
 
 # A slug: lower-case, digits, dot, dash, underscore; starts alphanumeric; at most 40 chars; never looks like an old ref or a task id.
 thread-slug-ok() {
@@ -254,7 +279,13 @@ ledger-thread() {
           + (if (.links.decisions | length) > 0 then "\n  decisions: \(.links.decisions | join(" "))" else "" end)
           + ([$a | to_entries[] | select(.value == $s) | .key] as $al | if ($al | length) > 0 then "\n  old refs: \($al | join(" "))" else "" end)'
       fi ;;
+    default)
+      # The thread a reply without a prefix answers: the only thread waiting on the owner. Exit 3 (candidates on stderr) when none or several.
+      local w; w=$(ledger-read | jq -r '.threads[] | select(.state == "waiting-on-you" and .question != "") | .slug')
+      if [[ -n "$w" && $(printf '%s\n' "$w" | wc -l) -eq 1 ]]; then printf '%s\n' "$w"; return 0; fi
+      [[ -z "$w" ]] && echo "ledger: no thread is waiting on you; name one" >&2 || { echo "ledger: several threads wait on you, name one: $(printf '%s' "$w" | tr '\n' ' ')" >&2; }
+      return 3 ;;
     migrate) thread-migrate "$@" ;;
-    *) echo "usage: ledger.sh thread add|set|ask|answer|state|link|alias|merge|resolve|list|show|migrate (see hud/scripts/ledger-threads.sh)" >&2; return 2 ;;
+    *) echo "usage: ledger.sh thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate (see hud/scripts/ledger-threads.sh)" >&2; return 2 ;;
   esac
 }

@@ -203,3 +203,102 @@ JSON
   run bash "$LEDGER" next add "late" --context /c/n3-x.md --thread o1
   [[ "$output" == *"already has an open question"* ]]
 }
+
+# ---- phase 2: replies grouped by thread blocks, check validates thread handles ----
+
+threaded_ledger() {
+  bash "$LEDGER" thread add kind-arm64 --title "Kind arm64 image" --context /ctx/kind.md --task T20261202-384122 >/dev/null
+  bash "$LEDGER" start 7 "arm64 lane" --context /ctx/r7.md --thread kind-arm64 >/dev/null
+  bash "$LEDGER" thread ask kind-arm64 "Which base image?"
+  bash "$LEDGER" thread add rc-4.8.2 --title "RC 4.8.2" --context /ctx/rc.md >/dev/null
+  bash "$LEDGER" thread link rc-4.8.2 pr "org/repo#5"
+  bash "$LEDGER" next add "Loose item" --context /ctx/n.md >/dev/null 2>&1
+}
+
+@test "reply: thread blocks grouped by state, jobs listed under their thread, unthreaded rows last" {
+  threaded_ledger
+  run bash "$LEDGER" reply
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Waiting on you: (1)" ]
+  [ "${lines[1]}" = "thread kind-arm64 [waiting-on-you] Kind arm64 image" ]
+  [ "${lines[2]}" = "  question: Which base image?" ]
+  [ "${lines[3]}" = "  tasks: T20261202-384122" ]
+  [ "${lines[4]}" = "  file:///ctx/kind.md" ]
+  [[ "${lines[5]}" == "  r7 ["*"] arm64 lane" ]]
+  [ "${lines[6]}" = "    file:///ctx/r7.md" ]
+  [[ "$output" == *$'Open: (1)\nthread rc-4.8.2 [open] RC 4.8.2\n  PRs: org/repo#5\n  file:///ctx/rc.md'* ]]
+  [[ "$output" == *$'Unthreaded:\nn1 Loose item\n  file:///ctx/n.md'* ]]
+  # the old flat sections are gone once threads exist
+  [[ "$output" != *$'\nRunning:\n'* ]]
+  [[ "$output" == *"Ledger: "* ]]
+}
+
+@test "reply: a Next item aliased to a thread is hidden (the thread carries it); a closed thread is hidden" {
+  bash "$LEDGER" thread add old --title "Old topic" --context /ctx/o.md >/dev/null
+  bash "$LEDGER" next add "Decide on x" --context /ctx/n1-x.md >/dev/null
+  bash "$LEDGER" thread add topic --title "Topic" --context /ctx/t.md >/dev/null
+  bash "$LEDGER" thread alias n1 topic
+  bash "$LEDGER" thread state old closed
+  run bash "$LEDGER" reply
+  [[ "$output" == *"thread topic [open] Topic"* ]]
+  [[ "$output" != *"Decide on x"* ]]
+  [[ "$output" != *"thread old"* ]]
+  [[ "$output" != *"Unthreaded:"* ]]
+}
+
+@test "reply: no threads keeps the flat Running/Next/Parked layout" {
+  bash "$LEDGER" next add "Only item" --context /ctx/n1-only.md >/dev/null
+  run bash "$LEDGER" reply
+  [ "${lines[0]}" = "Next:" ]
+  [[ "$output" != *"Unthreaded:"* ]]
+}
+
+@test "render: threaded ledger prints the thread blocks; the markdown file gets a Threads section" {
+  threaded_ledger
+  run bash "$LEDGER" render
+  [[ "$output" == "Waiting on you: (1)"* ]]
+  grep -q '^## Threads (2)$' "${CCXP_LEDGER_FILE%.json}.md"
+  grep -q -- '- kind-arm64 \[waiting-on-you\] Kind arm64 image | Which base image?' "${CCXP_LEDGER_FILE%.json}.md"
+}
+
+@test "check: the reply tail passes; a missing or invented thread is flagged; a thread without briefing fails" {
+  threaded_ledger
+  bash "$LEDGER" reply > "$BATS_TEST_TMPDIR/reply.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/reply.txt"
+  [ "$status" -eq 0 ]
+  grep -v 'rc-4.8.2' "$BATS_TEST_TMPDIR/reply.txt" > "$BATS_TEST_TMPDIR/no-rc.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/no-rc.txt"
+  [ "$status" -eq 1 ]; [[ "$output" == *"MISSING thread rc-4.8.2"* ]]
+  { cat "$BATS_TEST_TMPDIR/reply.txt"; echo "thread ghost [open] Invented"; } > "$BATS_TEST_TMPDIR/ghost.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/ghost.txt"
+  [ "$status" -eq 1 ]; [[ "$output" == *"EXTRA thread ghost"* ]]
+  bash "$LEDGER" thread add bare --title "No briefing" >/dev/null 2>&1
+  bash "$LEDGER" reply > "$BATS_TEST_TMPDIR/reply2.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/reply2.txt"
+  [ "$status" -eq 1 ]; [[ "$output" == *"NO-BRIEFING thread bare"* ]]
+}
+
+@test "check: an old ref that resolves through the alias table is not EXTRA, a Next item owned by a thread needs no line" {
+  bash "$LEDGER" next add "Decide on x" --context /ctx/n1-x.md >/dev/null
+  bash "$LEDGER" thread add topic --title "Topic" --context /ctx/t.md >/dev/null
+  bash "$LEDGER" thread alias n1 topic
+  printf 'thread topic [open] Topic\n  file:///ctx/t.md\n' > "$BATS_TEST_TMPDIR/a.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/a.txt"
+  [ "$status" -eq 0 ]
+  printf 'thread topic [open] Topic\n**n1** Decide on x\n' > "$BATS_TEST_TMPDIR/b.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/b.txt"
+  [ "$status" -eq 0 ]
+  printf 'thread topic [open] Topic\nn99 nothing\n' > "$BATS_TEST_TMPDIR/c.txt"
+  run bash "$LEDGER" check "$BATS_TEST_TMPDIR/c.txt"
+  [ "$status" -eq 1 ]; [[ "$output" == *"EXTRA n99"* ]]
+}
+
+@test "thread default: the one thread waiting on the owner, exit 3 when none or several" {
+  bash "$LEDGER" thread add a --title A --context /ctx/a.md >/dev/null
+  bash "$LEDGER" thread add b --title B --context /ctx/b.md >/dev/null
+  run bash "$LEDGER" thread default; [ "$status" -eq 3 ]
+  bash "$LEDGER" thread ask a "Q1?"
+  run bash "$LEDGER" thread default; [ "$status" -eq 0 ]; [ "$output" = "a" ]
+  bash "$LEDGER" thread ask b "Q2?"
+  run bash "$LEDGER" thread default; [ "$status" -eq 3 ]; [[ "$output" == *"a b"* ]]
+}

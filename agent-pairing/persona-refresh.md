@@ -41,3 +41,10 @@ There is no manual update command: `/ccxp-skills:update` and the `/agent-pairing
 
 - `tests/agent_pairing.bats` caps `assets/ccxp-agent.md` at 48500 bytes (a guard against ballooning, not a budget). New persona rules stay at a few lines; detail goes to a doc under `agent-pairing/` (e.g. `alerts.md`) and the persona names it.
 - Persona changes reach a running session only through this refresh hook: after the plugin update, the next prompt refreshes `<profile>/agents/ccxp-agent.md`, and a restart picks up behavior that does not show at once.
+
+## Thread handling rollout (T20261202-367677)
+
+- The persona's reference-id prose moved to `agent-pairing/threads.md`; the persona keeps a few lines (thread blocks, `handle: answer` routing, `thread default`).
+- After the plugin update the next prompt refreshes `<profile>/agents/ccxp-agent.md` (a `.bak-*` is kept); restart Claude Code if grouped replies do not show.
+- Replies group by thread only once the ledger has threads; a ledger without threads prints the old flat layout, so nothing changes until `thread migrate` or `thread add` is run.
+- Rollback: revert the PR and restore `ccxp-agent.md.bak-*` (the next refresh would otherwise reinstall the bundled persona); a ledger already holding threads needs its `ccxp-ledger.json.bak-*` for an older script.
