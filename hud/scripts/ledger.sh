@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Job ledger writer for the HUD "jobs" section (schema v3).
+# Job ledger writer for the HUD "jobs" section (schema v4; v3 files load unchanged and are migrated, with a .bak copy, on the first write).
 #
 #   ledger.sh start <n> <title> [--context <abs-path>]   job r<n> started (lifetime_jobs = highest n ever)
 #       start also takes [--started-at HH:MM] [--prompt-file <abs-path> | --prompt-stdin] [--agent <type[/model]>] [--flags a,b]
@@ -41,6 +41,8 @@
 #   ledger.sh input|action add|done   DEPRECATED aliases of next add|done
 #   ledger.sh ref next <n|s|k>    allocate and print the next ref (for s and k)
 #   ledger.sh ref bump <ref>      raise that prefix's counter to at least this number (n22)
+#   ledger.sh thread add|set|ask|answer|state|link|alias|merge|resolve|list|show|migrate   thread handles (slug + task); see ledger-threads.sh
+#       start and next add also take [--thread <slug|n<k>|r<n>|k<n>>]; CCXP_THREAD in the environment is the default for start
 #   ledger.sh show [--brief]      print the ledger JSON, or one summary line (never fails)
 #   ledger.sh authz list [--json]            one TSV line per key: key value note quote date (unlisted keys read as no)
 #   ledger.sh authz show [<key>]             <key>: yes|no (default no); no key: the effective list as JSON
@@ -48,12 +50,15 @@
 #     (ccxp-authz.json next to the ledger, mode 600, atomic; once it exists reply/render add an "Authorization:" section)
 #
 # File: ${CCXP_LEDGER_FILE:-<profile>/ccxp-ledger.json}
-# {"schema":3,"updated_at","next_job","lifetime_jobs",
-#  "running":[{"job","title","context","prompt","agent","flags","task","no_task","resumed","started_at"}],  (started_at = HH:MM local;
+# {"schema":4,"updated_at","next_job","lifetime_jobs",
+#  "running":[{"job","title","context","prompt","agent","flags","task","no_task","thread","resumed","started_at"}],  (started_at = HH:MM local;
 #                prompt = abs path of the saved job prompt, "" = not resumable; resumed = restart count)
 #  "next":[{"ref","text","context","added_at"}],
 #  "done":[{"ref","text","context","closed_at"}],           (closed Next items, newest last, max 20)
 #  "parked":[{"id","context","title"?}],
+#  "threads":[{"slug","title","state":open|waiting-on-you|parked|closed,"question","question_ref","question_at",
+#              "links":{"tasks","prs","jobs","decisions"},"briefing","created_at","updated_at"}],
+#  "aliases":{"n12":"slug","r45":"slug","k3":"slug"},   (old refs resolve here, counters keep running so a ref is never issued twice)
 #  "ref_counters":{"n","s","k"}}
 # The JSON is the source of truth: compose replies from `render`/`show`, change it only via this script.
 # context = absolute path of a context file ("" when none); this script only stores it.
@@ -79,6 +84,8 @@
 [ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh"
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../../_session/lock.sh"
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/ledger-threads.sh"
 ledger-file() {
   printf '%s' "${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-}/ccxp-ledger.json}"
 }
@@ -162,7 +169,7 @@ ledger-stats() {
   printf '%s' "$out" | jq -r '"24h: \(if .approx then "~" else "" end)\(.jobs_24h) jobs started · lifetime \(.lifetime_jobs) jobs over \(.lifetime_days) days · average \(if .avg_approx then "~" else "" end)\(.avg_jobs_day)/day"'
 }
 
-LEDGER_EMPTY='{"schema":3,"lifetime_jobs":0,"running":[],"next":[],"parked":[],"ref_counters":{"n":0,"s":0,"k":0}}'
+LEDGER_EMPTY='{"schema":4,"lifetime_jobs":0,"running":[],"next":[],"parked":[],"threads":[],"aliases":{},"ref_counters":{"n":0,"s":0,"k":0}}'
 
 # jq defs for the task-per-job rule: a repo-changing row (flag) with neither a task id nor a declared --no-task reason is "untasked";
 # tasknote is the text shown after its title in Running rows (empty for other rows).
@@ -175,13 +182,13 @@ LEDGER_JQ_TASK='def rc: ((.flags | split(",") | index("repo-changing")) != null)
 ledger-read() {
   local f out; f=$(ledger-file)
   out=$(jq -c 'if type == "object" then . else {} end
-    | {schema: 3,
+    | {schema: 4,
        updated_at: (.updated_at | strings // ""),
        lifetime_jobs: (.lifetime_jobs | numbers // 0),
        running: [(.running // [])[] | select(type == "object")
                  | {job: (.job | numbers // 0), title: (.title | strings // ""), context: (.context | strings // ""),
                   prompt: (.prompt | strings // ""), sha: (.sha | strings // ""), started_on: (.started_on | strings // ""), agent: (.agent | strings // ""), flags: (.flags | strings // ""),
-                  task: (.task | strings // ""), no_task: (.no_task | strings // ""),
+                  task: (.task | strings // ""), no_task: (.no_task | strings // ""), thread: (.thread | strings // ""),
                   resumed: (.resumed | numbers // 0), started_at: (.started_at | strings // "")}],
        next: [((.next // []) + (.inputs // []) + (.actions // []))[]
               | select(type == "object" and (.ref | strings))
@@ -192,6 +199,15 @@ ledger-read() {
                 | (if type == "string" then {id: .} elif type == "object" then . else {} end)
                 | select(.id | strings)
                 | {id, context: (.context | strings // "")} + (if (.title | strings // "") != "" then {title} else {} end)],
+       threads: [(.threads // [])[] | select(type == "object" and (.slug | strings))
+                 | (.links | if type == "object" then . else {} end) as $l
+                 | {slug, title: (.title | strings // ""),
+                    state: (if (.state | strings // "open") | IN("open", "waiting-on-you", "parked", "closed") then .state // "open" else "open" end),
+                    question: (.question | strings // ""), question_ref: (.question_ref | strings // ""), question_at: (.question_at | strings // ""),
+                    links: {tasks: [($l.tasks // [])[] | strings], prs: [($l.prs // [])[] | strings],
+                            jobs: [($l.jobs // [])[] | numbers], decisions: [($l.decisions // [])[] | strings]},
+                    briefing: (.briefing | strings // ""), created_at: (.created_at | strings // ""), updated_at: (.updated_at | strings // "")}],
+       aliases: (.aliases | if type == "object" then with_entries(select(.value | type == "string")) else {} end),
        ref_counters: ((.ref_counters | if type == "object" then . else {} end) as $c
                       | {n: ($c.n | numbers // 0), s: ($c.s | numbers // 0), k: ($c.k | numbers // 0)})}' \
     "$f" 2>/dev/null) || out=""
@@ -226,7 +242,7 @@ ledger-render() {
 ledger-migrate-backup() {
   local f="$1"
   [[ -s "$f" ]] || return 0
-  jq -e '.schema == 3' "$f" >/dev/null 2>&1 && return 0
+  jq -e '.schema == 4' "$f" >/dev/null 2>&1 && return 0
   cp -p "$f" "$f.bak-$(date -u +%Y%m%dT%H%M%SZ)-$$" 2>/dev/null \
     || { echo "ledger: cannot back up $f; not migrating" >&2; return 1; }
   jq -r 'select(type == "object" and (.parked | type) == "number")
@@ -241,13 +257,13 @@ ledger-update() {
   local f tmp cur
   f=$(ledger-file)
   mkdir -p "$(dirname "$f")" 2>/dev/null || return 1
-  if jq -e '(.schema | numbers // 0) > 3' "$f" >/dev/null 2>&1; then
-    echo "ledger: $f has a newer schema than this script (3); not writing" >&2; return 1
+  if jq -e '(.schema | numbers // 0) > 4' "$f" >/dev/null 2>&1; then
+    echo "ledger: $f has a newer schema than this script (4); not writing" >&2; return 1
   fi
   cur=$(ledger-read)
   tmp=$(mktemp "$f.XXXXXX") || return 1
   if printf '%s' "$cur" | jq -c "$@" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      "$filter | .schema = 3 | .updated_at = \$now | .next_job = (.lifetime_jobs + 1)" > "$tmp" 2>/dev/null; then
+      "$filter | .schema = 4 | .updated_at = \$now | .next_job = (.lifetime_jobs + 1)" > "$tmp" 2>/dev/null; then
     chmod 600 "$tmp" 2>/dev/null
     LEDGER_LAST=$(<"$tmp")
     ledger-migrate-backup "$f" || { unlink "$tmp" 2>/dev/null; return 1; }
@@ -280,7 +296,7 @@ ledger-ctx() {
 # Split args into POS (positional), CTX/HAVE_CTX (--context) and TTL/HAVE_TTL (--title).
 ledger-args() {
   POS=(); CTX=""; TTL=""; TXT=""; REF=""; HAVE_CTX=false; HAVE_TTL=false; HAVE_TXT=false
-  QUOTE=""; NOTE=""; SCOPE=""; SRC=""; ENF=""; HAVE_SCOPE=false; ALL=false; JSON=false
+  THR=""; HAVE_THR=false; QUOTE=""; NOTE=""; SCOPE=""; SRC=""; ENF=""; HAVE_SCOPE=false; ALL=false; JSON=false
   PF=""; AGT=""; FLG=""; TASK=""; NOTASK=""; HAVE_TASK=false; HAVE_NOTASK=false; HAVE_PF=false; HAVE_AGT=false; HAVE_FLG=false; PSTDIN=false; SAT=""; HAVE_SAT=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -307,6 +323,8 @@ ledger-args() {
         TASK="T${2:1}"; HAVE_TASK=true; shift 2 ;;
       --no-task) [[ $# -ge 2 && -n "$2" ]] || { echo "ledger: --no-task needs a reason" >&2; return 2; }
         NOTASK=$(ledger-bounded "$2" 200 --no-task) || return 2; HAVE_NOTASK=true; shift 2 ;;
+      --thread) [[ $# -ge 2 ]] || { echo "ledger: --thread needs a slug or old ref" >&2; return 2; }
+        THR="$2"; HAVE_THR=true; shift 2 ;;
       --quote) [[ $# -ge 2 ]] || { echo "ledger: --quote needs a value" >&2; return 2; }
         QUOTE=$(ledger-bounded "$2" 600 --quote) || return 2; shift 2 ;;
       --note) [[ $# -ge 2 ]] || { echo "ledger: --note needs a value" >&2; return 2; }
@@ -358,7 +376,9 @@ ledger-done() {
   [[ "$r" =~ ^[iaIA] ]] && p=$(printf '%s' "${r:0:1}" | tr 'IA' 'ia')
   ledger-update '(.next | map(select(.ref == $r))) as $hit
     | .next |= map(select(.ref != $r))
-    | .done = ((.done + ($hit | map({ref, text, context, closed_at: $now}))) | .[-20:])' --arg r "$p$n"
+    | .done = ((.done + ($hit | map({ref, text, context, closed_at: $now}))) | .[-20:])
+    | .threads |= map(if .question_ref == $r then .question = "" | .question_ref = "" | .question_at = ""
+                        | .state = (if .state == "waiting-on-you" then "open" else .state end) else . end)' --arg r "$p$n"
 }
 
 # $1 ref; uses TXT/CTX/HAVE_* from ledger-args
@@ -1025,6 +1045,12 @@ ledger() {
         PF=$(ledger-save-prompt "$((10#${POS[0]}))") || return 2; HAVE_PF=true
       fi
       local SHA=""; [[ "$HAVE_PF" == true && -f "$PF" ]] && SHA=$(ledger-sha "$PF")
+      local TH=""
+      if [[ "$HAVE_THR" == true ]]; then
+        TH=$(thread-resolve "$THR") || { echo "ledger: unknown thread: $THR" >&2; return 2; }
+      elif [[ -n "${CCXP_THREAD:-}" ]]; then
+        TH=$(thread-resolve "$CCXP_THREAD" 2>/dev/null) || TH=""
+      fi
       ledger-log-start "$((10#${POS[0]}))"
       ledger-update '(.running | map(select(.job == $n)) | .[0]) as $old
         | .running = ([.running[] | select(.job != $n)]
@@ -1036,12 +1062,18 @@ ledger() {
                           flags: (if $hf then $f else ($old.flags // "") end),
                           task: (if $ht then $tk elif $hn then "" else ($old.task // "") end),
                           no_task: (if $hn then $nt elif $ht then "" else ($old.no_task // "") end),
+                          thread: (if $th != "" then $th else ($old.thread // "") end),
                           resumed: ($old.resumed // 0),
                           started_at: (if $hs then $s elif ($old.started_at // "") != "" then $old.started_at else $hm end)}] | sort_by(.job))
-        | .lifetime_jobs = ([.lifetime_jobs, $n] | max)' \
+        | .lifetime_jobs = ([.lifetime_jobs, $n] | max)
+        | (.running[] | select(.job == $n) | .thread) as $jt
+        | if $jt != "" and (.threads | map(.slug) | index($jt)) then
+            .threads |= map(if .slug == $jt then .links.jobs = ((.links.jobs + [$n]) | unique) else . end)
+            | .aliases["r" + ($n | tostring)] = $jt
+          else . end' \
         --argjson n "$((10#${POS[0]}))" --arg t "$title" --arg c "$CTX" --argjson hc "$HAVE_CTX" --arg hm "$(date +%H:%M)" --arg s "$SAT" --argjson hs "$HAVE_SAT" --arg day "$(date +%F)" --arg sha "$SHA" \
         --arg p "$PF" --argjson hp "$HAVE_PF" --arg a "$AGT" --argjson ha "$HAVE_AGT" --arg f "$FLG" --argjson hf "$HAVE_FLG" \
-        --arg tk "$TASK" --argjson ht "$HAVE_TASK" --arg nt "$NOTASK" --argjson hn "$HAVE_NOTASK" ;;
+        --arg tk "$TASK" --argjson ht "$HAVE_TASK" --arg nt "$NOTASK" --argjson hn "$HAVE_NOTASK" --arg th "$TH" ;;
     finish)
       ledger-int "${1:-}" || return 2
       local pf warn; pf="$(ledger-prompt-dir)/$((10#$1)).md"
@@ -1131,6 +1163,7 @@ ledger() {
         esac
       done
       ledger-reply "$tldr" "$([[ "$nodec" == no ]] && echo no || echo yes)" ;;
+    thread) ledger-thread "$@" ;;
     decision) ledger-decision "$@" ;;
     context) case "${1:-}" in
         set) shift; ledger-context-set "$@" ;;
@@ -1145,6 +1178,7 @@ ledger() {
           [[ -n "$CTX" ]] || echo "ledger: warning: next add without --context (every item needs a context file)" >&2
           local added; added=$(ledger-add "${POS[0]:-}" "$CTX" "$REF") || return $?
           printf '%s\n' "$added"
+          if [[ "$HAVE_THR" == true ]]; then thread-adopt-next "$THR" "$added" || return $?; fi
           # soft naming check: a Next item's context file is n<k>-r<job>-t<taskid>-<slug>.md; every legacy form also passes
           # (prefix test only; reserve the ref first: ref next n, then --ref)
           [[ -z "$CTX" || "${CTX##*/}" == "$added"-* ]] \
@@ -1186,7 +1220,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> | finish <n> | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
   esac
 }
 
