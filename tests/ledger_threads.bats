@@ -1,0 +1,159 @@
+#!/usr/bin/env bats
+# Tests for the thread table, alias table and migration in hud/scripts/ledger.sh + ledger-threads.sh (schema v4).
+
+bats_require_minimum_version 1.5.0
+load test_helper
+LEDGER="$REPO_ROOT/hud/scripts/ledger.sh"
+
+setup() { export CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/sub/ledger.json"; unset CCXP_THREAD; }
+
+seed_v3() {
+  mkdir -p "$(dirname "$CCXP_LEDGER_FILE")"
+  cat > "$CCXP_LEDGER_FILE" <<'JSON'
+{"schema":3,"lifetime_jobs":9,"running":[{"job":9,"title":"x","context":"","started_at":"09:00"}],
+ "next":[{"ref":"n12","text":"Decide on kind arm64 image","context":"/ctx/n12-r45-t20261101-123456-kind-arm64.md"},
+         {"ref":"n13","text":"Pick RC name","context":""}],
+ "parked":[{"id":"k3","context":"/ctx/k3-old.md","title":"Old parked"}],
+ "ref_counters":{"n":13,"s":0,"k":3}}
+JSON
+}
+
+@test "schema 4: a v3 file loads unchanged, the first write backs it up and adds empty thread tables" {
+  seed_v3
+  run bash "$LEDGER" show
+  [ "$(jq -c '[.schema, (.threads | length), (.aliases | length), (.next | length)]' <<<"$output")" = "[4,0,0,2]" ]
+  [ ! -e "$CCXP_LEDGER_FILE.bak"* ] 2>/dev/null || true
+  bash "$LEDGER" park k4
+  [ "$(jq .schema "$CCXP_LEDGER_FILE")" = "4" ]
+  [ "$(jq -c '.threads, .aliases' "$CCXP_LEDGER_FILE" | tr '\n' ' ')" = "[] {} " ]
+  ls "$CCXP_LEDGER_FILE".bak-* >/dev/null
+  [ "$(jq .schema "$(ls "$CCXP_LEDGER_FILE".bak-* | head -1)")" = "3" ]
+}
+
+@test "thread add/list/show/set/state; slugs are validated and never look like old refs" {
+  run bash "$LEDGER" thread add rc-4.8.2 --title "RC 4.8.2" --context /ctx/rc.md --task T20261202-792890
+  [ "$status" -eq 0 ]; [ "$output" = "rc-4.8.2" ]
+  run bash "$LEDGER" thread add rc-4.8.2 --title again; [ "$status" -ne 0 ]
+  run bash "$LEDGER" thread add n12 --title x; [ "$status" -eq 2 ]
+  run bash "$LEDGER" thread add "Bad Slug" --title x; [ "$status" -eq 2 ]
+  run bash "$LEDGER" thread add notitle; [ "$status" -eq 2 ]
+  bash "$LEDGER" thread set rc-4.8.2 --title "RC 4.8.2 release"
+  bash "$LEDGER" thread state rc-4.8.2 parked
+  run bash "$LEDGER" thread state rc-4.8.2 bogus; [ "$status" -eq 2 ]
+  run bash "$LEDGER" thread list
+  [ "$output" = $'rc-4.8.2\tparked\tRC 4.8.2 release\t' ]
+  run bash "$LEDGER" thread show rc-4.8.2 --json
+  [ "$(jq -c '[.state, .briefing, .links.tasks[0]]' <<<"$output")" = '["parked","/ctx/rc.md","T20261202-792890"]' ]
+  run bash "$LEDGER" thread list --state open; [ -z "$output" ]
+}
+
+@test "ask sets the one open question and waits on the owner; answer clears it" {
+  bash "$LEDGER" thread add kind-arm64 --title "kind arm64" --context /ctx/k.md
+  bash "$LEDGER" thread ask kind-arm64 "Which image?"
+  run bash "$LEDGER" thread show kind-arm64 --json
+  [ "$(jq -c '[.state, .question]' <<<"$output")" = '["waiting-on-you","Which image?"]' ]
+  bash "$LEDGER" thread ask kind-arm64 "Second question replaces the first"
+  [ "$(bash "$LEDGER" thread show kind-arm64 --json | jq -r .question)" = "Second question replaces the first" ]
+  bash "$LEDGER" thread answer kind-arm64
+  run bash "$LEDGER" thread show kind-arm64 --json
+  [ "$(jq -c '[.state, .question]' <<<"$output")" = '["open",""]' ]
+}
+
+@test "migrate seeds threads from Next and parked items with aliases, links and an r alias; dry-run writes nothing; idempotent" {
+  seed_v3
+  run bash "$LEDGER" thread migrate --dry-run
+  [ "$status" -eq 0 ]; [[ "$output" == *"would add 3 thread(s)"* ]]
+  [ "$(jq .schema "$CCXP_LEDGER_FILE")" = "3" ]
+  run bash "$LEDGER" thread migrate
+  [ "$status" -eq 0 ]; [[ "$output" == *"threads: 0 -> 3"* ]]
+  run bash "$LEDGER" thread show n12 --json
+  [ "$(jq -c '[.slug, .state, .question_ref, .links.tasks[0], .links.jobs[0], .briefing]' <<<"$output")" \
+    = '["kind-arm64","waiting-on-you","n12","T20261101-123456",45,"/ctx/n12-r45-t20261101-123456-kind-arm64.md"]' ]
+  [ "$(bash "$LEDGER" thread resolve R45)" = "kind-arm64" ]
+  [ "$(bash "$LEDGER" thread resolve n13)" = "pick-rc-name" ]
+  [ "$(bash "$LEDGER" thread show k3 --json | jq -r '[.slug, .state] | join(" ")')" = "old parked" ]
+  run bash "$LEDGER" thread migrate
+  [[ "$output" == *"threads: 3 -> 3"* ]]
+  # the old Next/parked rows and counters are untouched
+  [ "$(bash "$LEDGER" show | jq -c '[(.next | length), (.parked | length), .ref_counters.n]')" = "[2,1,13]" ]
+}
+
+@test "old n/r/k refs resolve in any case and with leading zeros; a never-issued ref does not resolve" {
+  seed_v3; bash "$LEDGER" thread migrate >/dev/null
+  [ "$(bash "$LEDGER" thread resolve N012)" = "kind-arm64" ]
+  [ "$(bash "$LEDGER" thread resolve K3)" = "old" ]
+  run bash "$LEDGER" thread resolve n99; [ "$status" -eq 1 ]
+  run bash "$LEDGER" thread resolve nothing-here; [ "$status" -eq 1 ]
+  # counters keep running, so a new n ref is never one that was issued before
+  [ "$(bash "$LEDGER" next add "fresh" --context /ctx/x.md 2>/dev/null)" = "n14" ]
+}
+
+@test "a task id resolves to its thread when exactly one links it, and is ambiguous when several do" {
+  bash "$LEDGER" thread add a --title A --task T20261202-111111
+  bash "$LEDGER" thread add b --title B --task T20261202-111111
+  bash "$LEDGER" thread add c --title C --task T20261202-222222
+  [ "$(bash "$LEDGER" thread resolve t20261202-222222)" = "c" ]
+  run bash "$LEDGER" thread resolve T20261202-111111; [ "$status" -eq 3 ]
+}
+
+@test "start --thread links the job, aliases its r number and the row inherits it on a repeated start; CCXP_THREAD is the default" {
+  bash "$LEDGER" thread add kind-arm64 --title K --context /ctx/k.md
+  bash "$LEDGER" start 30 "job" --thread kind-arm64
+  bash "$LEDGER" start 30 "job again"
+  run bash "$LEDGER" show
+  [ "$(jq -r '.running[0].thread' <<<"$output")" = "kind-arm64" ]
+  [ "$(jq -c '.threads[0].links.jobs' <<<"$output")" = "[30]" ]
+  [ "$(bash "$LEDGER" thread resolve r30)" = "kind-arm64" ]
+  CCXP_THREAD=kind-arm64 bash "$LEDGER" start 31 "env job"
+  [ "$(bash "$LEDGER" show | jq -r '.running[] | select(.job == 31) | .thread')" = "kind-arm64" ]
+  bash "$LEDGER" finish 30
+  [ "$(bash "$LEDGER" thread resolve r30)" = "kind-arm64" ]
+  run bash "$LEDGER" start 32 "bad" --thread nope; [ "$status" -eq 2 ]
+  [ "$(bash "$LEDGER" show | jq '[.running[] | select(.job == 32)] | length')" = "0" ]
+}
+
+@test "next add --thread makes the item the open question; next done on it clears the question" {
+  bash "$LEDGER" thread add rc --title RC --context /ctx/rc.md
+  run bash "$LEDGER" next add "Pick the RC tag" --context /ctx/n1-rc.md --thread rc
+  [ "$status" -eq 0 ]; [ "$output" = "n1" ]
+  run bash "$LEDGER" thread show rc --json
+  [ "$(jq -c '[.state, .question, .question_ref, .aliases[0]]' <<<"$output")" = '["waiting-on-you","Pick the RC tag","n1","n1"]' ]
+  bash "$LEDGER" next done n1
+  run bash "$LEDGER" thread show rc --json
+  [ "$(jq -c '[.state, .question]' <<<"$output")" = '["open",""]' ]
+  [ "$(bash "$LEDGER" thread resolve n1)" = "rc" ]
+}
+
+@test "link and alias: pr, job, decision and a manual old-ref alias; bad values are rejected" {
+  bash "$LEDGER" thread add topic1 --title T1
+  bash "$LEDGER" thread link topic1 pr "Synx-Data-Labs/ccxp-skills#797"
+  bash "$LEDGER" thread link topic1 job r12
+  bash "$LEDGER" thread link topic1 task T20261202-792890
+  bash "$LEDGER" thread link topic1 decision 4
+  bash "$LEDGER" thread link topic1 decision d4
+  run bash "$LEDGER" thread show topic1 --json
+  [ "$(jq -c '.links' <<<"$output")" = '{"tasks":["T20261202-792890"],"prs":["Synx-Data-Labs/ccxp-skills#797"],"jobs":[12],"decisions":["d4"]}' ]
+  bash "$LEDGER" thread alias N77 topic1
+  [ "$(bash "$LEDGER" thread resolve n77)" = "topic1" ]
+  run bash "$LEDGER" thread alias topic1 topic1; [ "$status" -ne 0 ]
+  run bash "$LEDGER" thread link topic1 task nope; [ "$status" -eq 2 ]
+  run bash "$LEDGER" thread link topic1 job x; [ "$status" -eq 2 ]
+  run bash "$LEDGER" thread link topic1 bogus 1; [ "$status" -eq 2 ]
+}
+
+@test "merge folds links, aliases and running jobs into the target and keeps the old slug as an alias" {
+  seed_v3; bash "$LEDGER" thread migrate >/dev/null
+  bash "$LEDGER" thread merge pick-rc-name kind-arm64
+  run bash "$LEDGER" thread list
+  [ "$(printf '%s\n' "$output" | cut -f1 | tr '\n' ' ')" = "kind-arm64 old " ]
+  [ "$(bash "$LEDGER" thread resolve n13)" = "kind-arm64" ]
+  [ "$(bash "$LEDGER" thread resolve pick-rc-name)" = "kind-arm64" ]
+  run bash "$LEDGER" thread merge kind-arm64 kind-arm64; [ "$status" -eq 2 ]
+}
+
+@test "threads survive every other ledger write and the rendered .md still lists the old sections" {
+  bash "$LEDGER" thread add keep --title Keep --context /ctx/k.md
+  bash "$LEDGER" start 40 "j"; bash "$LEDGER" finish 40; bash "$LEDGER" park k9 --context /ctx/p.md
+  [ "$(bash "$LEDGER" thread list | cut -f1)" = "keep" ]
+  grep -q '^## Running (0)$' "$(dirname "$CCXP_LEDGER_FILE")/ledger.md"
+}

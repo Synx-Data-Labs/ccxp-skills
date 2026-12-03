@@ -72,7 +72,7 @@ setup() { export CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/sub/ledger.json"; }
   run --separate-stderr bash "$LEDGER" next add "q"
   [[ "$stderr" == *"legacy parked count 3 > 1 ids"* ]]
   [ "$(jq -c .parked "$CCXP_LEDGER_FILE")" = '[{"id":"k5","context":""}]' ]
-  [ "$(jq .schema "$CCXP_LEDGER_FILE")" = "3" ]
+  [ "$(jq .schema "$CCXP_LEDGER_FILE")" = "4" ]
   bak=$(ls "$CCXP_LEDGER_FILE".bak-*)
   [ "$(cat "$bak")" = "$old" ]
   bash "$LEDGER" next add "again"
@@ -408,10 +408,10 @@ setup() { export CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/sub/ledger.json"; }
   [ "$status" -ne 0 ]
   run bash "$LEDGER" start 99999999999999999999 x
   [ "$status" -ne 0 ]
-  echo '{"schema":4,"lifetime_jobs":1}' > "$CCXP_LEDGER_FILE"
+  echo '{"schema":5,"lifetime_jobs":1}' > "$CCXP_LEDGER_FILE"
   run bash "$LEDGER" start 5 x
   [ "$status" -ne 0 ]
-  [ "$(cat "$CCXP_LEDGER_FILE")" = '{"schema":4,"lifetime_jobs":1}' ]
+  [ "$(cat "$CCXP_LEDGER_FILE")" = '{"schema":5,"lifetime_jobs":1}' ]
 }
 
 @test "start saves prompt, agent and flags; a repeated start keeps them; finish drops the prompt copy" {
@@ -1363,7 +1363,7 @@ cx_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [[ "$output" == *"newer schema"* ]]
   [ "$(cx_snap)" = "$before" ]
   unlink "$(dj)"
-  echo '{"schema":4,"next":[{"ref":"n1","text":"x","context":"/old"}],"done":[]}' > "$CCXP_LEDGER_FILE"; before=$(cx_snap)
+  echo '{"schema":5,"next":[{"ref":"n1","text":"x","context":"/old"}],"done":[]}' > "$CCXP_LEDGER_FILE"; before=$(cx_snap)
   run bash "$LEDGER" context set n1 "$CCXP_CONTEXT_DIR/new.md"
   [ "$status" -eq 1 ]
   [[ "$output" == *"newer schema"* ]]

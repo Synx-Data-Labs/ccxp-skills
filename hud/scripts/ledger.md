@@ -102,14 +102,18 @@ ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # dec
 - The Running row in `reply`, `render` and `ccxp-ledger.md` ends with `(no task)` for an untasked row and `(no task: <reason>)` for a declared exception; a row with a task shows nothing extra.
 - `finish` prints `ledger: warning: r<n> is a repo-changing job that ended without a task id ...` on stderr for an untasked row (the exit status stays 0 and the row is removed as usual). A declared `--no-task` is not a miss, so it does not warn.
 
-## File shape (schema 3)
+## File shape (schema 4)
 
 ```json
-{"schema":3,"updated_at":"2026-10-30T12:40:47Z","next_job":7,"lifetime_jobs":6,
- "running":[{"job":6,"title":"new job","context":"/tmp/ctx/6.md","prompt":"","agent":"","flags":"","task":"","no_task":"","resumed":0,"started_at":"14:09"}],
+{"schema":4,"updated_at":"2026-10-30T12:40:47Z","next_job":7,"lifetime_jobs":6,
+ "running":[{"job":6,"title":"new job","context":"/tmp/ctx/6.md","prompt":"","agent":"","flags":"","task":"","no_task":"","thread":"","resumed":0,"started_at":"14:09"}],
  "next":[{"ref":"n1","text":"do it","context":"/tmp/n.md","added_at":"2026-10-30T12:40:47Z"}],
  "done":[],
  "parked":[{"id":"k7","context":"/tmp/c7.md","title":"Park me"}],
+ "threads":[{"slug":"kind-arm64","title":"kind arm64 image","state":"waiting-on-you","question":"do it","question_ref":"n1",
+             "question_at":"2026-10-30T12:40:47Z","links":{"tasks":[],"prs":[],"jobs":[6],"decisions":[]},"briefing":"/tmp/n.md",
+             "created_at":"2026-10-30T12:40:47Z","updated_at":"2026-10-30T12:40:47Z"}],
+ "aliases":{"n1":"kind-arm64","r6":"kind-arm64"},
  "ref_counters":{"n":1,"s":0,"k":7}}
 ```
 
@@ -119,6 +123,15 @@ ledger.sh start <n> "<title>" --flags repo-changing --no-task "<reason>"   # dec
 - `context` is the absolute path of a context file (`""` when none). `--context` must be absolute; the script only stores the path, it never creates or moves the file. A repeated `start` without `--context` keeps the stored one; a repeated `park` updates only what is passed.
 - `ref_counters` (`n`, `s`, `k`): highest number ever used, never lowered. `park <k>` also bumps `k`; `next done` on an unknown ref is a no-op.
 - Gone since schema 2: the `parked` count and `parked_ids`, `inputs`/`actions` and their `*_open` counts, the `i`/`a` counters, `next_open`. `set-parked` and `input`/`action` still exist as deprecated no-op / aliases of `next`.
+
+## Threads (schema 4)
+
+- A thread is the owner-facing handle: a slug (`kind-arm64`, `rc-4.8.2`) plus the task ids it links. State is `open`, `waiting-on-you`, `parked` or `closed`; it holds at most one open question, links to tasks, PRs, jobs (`r<n>`) and decisions (`d<n>`), and a briefing file.
+- Commands (`hud/scripts/ledger-threads.sh`, run as `ledger.sh thread ...`): `add`, `set`, `ask`, `answer`, `state`, `link`, `alias`, `merge`, `resolve`, `list`, `show`, `migrate`. Slugs match `[a-z0-9][a-z0-9._-]{0,39}` and never look like an old ref (`n12`) or a task id.
+- `<handle>` is a slug, an old ref (`n12`, `r45`, `k3`, any case, leading zeros ok) or a task id linked from exactly one thread (`resolve` exits 3 when several link it).
+- Old refs live on in `aliases` and the `n`/`s`/`k` counters keep running, so a ref is never issued twice. Jobs stay `r<n>` internally; `start --thread <handle>` (or `CCXP_THREAD`) stores the thread on the row, links the job and aliases `r<n>`. A repeated `start` keeps the stored thread. `next add --thread <handle>` makes the item the thread's open question (alias `n<k>`); `next done` on it clears the question.
+- `thread migrate [--dry-run]` seeds one thread per Next item (`waiting-on-you`) and per parked item (`parked`) from the existing ledger: the slug comes from the context file name (else the first words of the text), a job number or task id in the file name becomes a link, old refs become aliases. It is idempotent and leaves the old rows untouched; `thread merge <from> <into>` then groups related threads (links, aliases and running rows move; `<from>` stays as an alias). Done items are history and get no thread.
+- Phase 1 only stores and resolves threads; replies, the HUD and the persona still show n/r/k until the later phases of T20261202-792890 land.
 
 ## Start log and stats
 
@@ -131,10 +144,11 @@ Every write also renders `ccxp-ledger.md` next to the JSON (same name, `.md`): r
 
 ## Migration
 
-- The first write onto an older file copies it to `<file>.bak-<UTC timestamp>-<pid>` (also for a corrupt one), then writes schema 3. The backup keeps everything; the new file drops only the old parked count and `i`/`a` counters:
+- The first write onto an older file copies it to `<file>.bak-<UTC timestamp>-<pid>` (also for a corrupt one), then writes schema 4 (v3 files load unchanged until then). The backup keeps everything; the new file drops only the old parked count and `i`/`a` counters:
   - `parked_ids` become `parked` items with an empty `context`; the old count is dropped. A count larger than its ids is reported on stderr and no placeholders are invented.
   - `inputs`/`actions` merge into `next` with their legacy refs (`i3`, `a2`) kept; `next done i3` closes one.
   - Running items and `next` items get `context: ""`.
+- Schema 4 adds `threads`, `aliases` and the running rows' `thread`; a v3 file gets empty tables, so nothing changes until a thread exists. A script that only knows schema 3 refuses to write a v4 file (it would drop the thread tables), so restore the `.bak` to roll back after a thread was created.
 - Reads (`show`, the HUD) understand every older shape without writing. The HUD shows `parked N` (array length) only, no contexts.
 
 ## Misc
