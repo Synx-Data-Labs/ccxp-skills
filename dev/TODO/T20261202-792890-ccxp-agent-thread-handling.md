@@ -2,6 +2,7 @@
 status: In Progress
 estimation: 1
 source: this conversation, 2026-12-02
+related: T20261028-273649
 description: Threads (slug) plus tasks (T id) replace n/r refs for the owner in ccxp-agent replies, ledger and HUD
 claimed_by: cc1-50ac6891:193cb041a45a5d4a
 claimed_role: interactive
@@ -10,35 +11,83 @@ scheduled: 2026-11-30
 
 # T20261202-792890: Add thread handling to ccxp-agent (thread + task replace n and r)
 
-## Problem
+## TLDR
 
 - **Type**: feature
+- **Problem**: the owner juggles n/r/k/s refs and cannot answer per topic; replies are not grouped by context.
+- **Solution**: two owner-facing handles, thread (slug) and task (T id); a ledger thread table with an alias table so old refs keep working; replies grouped by thread block, routed with `handle: answer`.
+- **Phases**: 1 ledger store and migration, 2 reply/render and persona, 3 HUD, 4 docs; Slack transport is a later task.
+
+## Problem
+
 - Owner goal: "since CC (claude code) is lack of thread handling, and I need to response in threads, anyway to we can add such to ccxp-agent?" and "can we have the thread handling replace our n and r, e.g. thread + task will be good enough for context tracking and discussion?" then "go".
-- Today the owner juggles n (Next), r (job), k (parked) and s refs; replies are not grouped by topic, so answering in context is hard.
-- Done: the owner tracks context with two handles, thread (slug) and task (T id), and answers per thread in one message.
+- Replies list Running, Next and Parked by n/r/k number (`hud/scripts/ledger.sh:403`, `ledger-reply`), so ~70 unrelated Next items sit in one flat list and an answer has to cite `n57` with no topic around it.
+- Persona rules for refs are spread over `agent-pairing/assets/ccxp-agent.md:151-154` (reference ids, citations); the ledger has no notion of a topic, only items.
+- Done looks like: the owner cites a thread slug or a task id, answers several threads in one message, and every old n/r/k ref still resolves.
 
 ## Agreed design (quoted from the job context)
 
 > Design agreed in chat (2026-12-02): two user-facing handles, thread (slug like kind-arm64, rc-4.8.2) and task (T id). Thread record in the ledger store: slug, title, state open|waiting-on-you|parked|closed, one open question, links (tasks, PRs, jobs, d refs), briefing file. n becomes the thread's open question; r (job numbers) stay internal (Agent descriptions, HUD, resume) but are listed under their thread; k becomes state parked; s dropped (thread block carries status); d decisions stay global, threads link them. Old n/r/k refs resolve via an alias table, never issued again. Reply grouped by thread blocks; owner routes with "handle: answer" (several per message); no prefix = thread of my last single open question, ambiguous = ask one line. Jobs carry --thread and inherit it. One-time migration seeds ~70 threads from existing Next items (group related ones). Defaults: slug handles, explicit prefix routing, Slack transport later.
 
-## Phases
+## Context
 
-- **1. Ledger**: thread table, `thread` subcommands, alias table, schema bump with migration seeding threads from Next items (`hud/scripts/ledger.sh`, `hud/scripts/ledger.md`).
-  - Old ledgers load unchanged; the bump keeps a `.bak`; migration tested on a copy only.
-  - Jobs take `--thread` and inherit it.
-- **2. Reply and persona**: `ledger.sh reply`/`render` group by thread block; persona rules in `agent-pairing/assets/ccxp-agent.md`.
-  - Routing: `handle: answer`; no prefix means the thread of the last single open question; ambiguous means ask one line.
-  - Persona stays under the 48500-byte cap; detail goes to a doc under `agent-pairing/`.
-- **3. HUD**: show threads (state, open question) in `hud/`; r stays internal.
-- **4. Docs and tests**: BATS test per new behavior (`tests/`), docs, glossary.
-- **Out of scope**: Slack transport (later task).
+- The ledger is one JSON file written only by `hud/scripts/ledger.sh` (schema 3, `LEDGER_EMPTY` at `ledger.sh:165`, normalizer `ledger-read` at `ledger.sh:175`, writer `ledger-update` at `ledger.sh:239`); `ledger.md` documents it.
+- The writer rebuilds the object from a fixed shape, so a key it does not know is dropped on the next write; that is why the thread tables need a schema bump and not extra keys on schema 3.
+- Persona text: `agent-pairing/assets/ccxp-agent.md` is 48481 bytes against a 48500 cap (`tests/agent_pairing.bats:253`), so phase 2 must first move reference-id prose into a doc under `agent-pairing/`.
+- The persona refreshes itself after a plugin update (`agent-pairing/persona-refresh.md`, `hooks/persona-check.sh`).
 
-## Constraints
+## Solution
 
-- Backward compatible: existing n/r/k refs keep working through the alias table; running ledgers load unchanged.
-- Never edit the owner's live ledger or decisions files; test on copies.
+- **Phase 1 (ledger)**: schema 4 with `threads`, `aliases` and a `thread` field on running rows; `ledger.sh thread add|set|ask|answer|state|link|alias|merge|resolve|list|show|migrate` in `hud/scripts/ledger-threads.sh`; `start --thread` and `next add --thread`; `thread migrate` seeds from Next and parked items.
+  - A v3 file loads unchanged; its first write keeps a `.bak` (`ledger-migrate-backup`) and adds empty tables.
+  - Old refs resolve through `aliases`; `n`/`s`/`k` counters keep running, so a ref is never issued twice.
+- **Phase 2 (reply and persona)**: `ledger.sh reply`/`render` print thread blocks (title, state, open question, tasks, PRs, jobs as `r<n>`, briefing url) plus an "unthreaded" block for rows without a thread; persona rules: no prefix = thread of the last single open question, ambiguous = ask one line, owner routes with `handle: answer`, `check` validates thread handles. Detail goes to `agent-pairing/threads.md`; the persona gets a few lines after trimming the ref-id prose.
+- **Phase 3 (HUD)**: the jobs/ledger cells show thread counts by state (`hud/model.ts`, `hud/render.tsx`) and keep `r<n>` for running jobs.
+- **Phase 4 (docs and tests)**: `hud/scripts/ledger.md`, `agent-pairing/threads.md`, glossary entry, BATS per script behavior.
+- **Alternatives rejected**:
+  - Extra keys on schema 3: an old script drops them on its next write, losing threads silently.
+  - Auto-migrate on the first write: seeds ~70 threads without the owner seeing them; an explicit `thread migrate --dry-run` then `thread migrate` keeps it reviewable.
+  - Renaming n to thread everywhere at once: breaks old refs the owner has already cited; the alias table keeps them working.
+  - Slack transport now: out of scope, the grouped reply is the contract it will reuse.
+- **Rollout**: merge only; this job cuts no tag, release or plugin promote. After the maintainer's release and plugin update, `hooks/persona-check.sh` refreshes `<profile>/agents/ccxp-agent.md` on the next prompt (restart if behavior does not show). The ledger migrates on its first write; `thread migrate` is run by the owner or the agent on request, never by this job on the live file.
+- **Rollback**: revert the PR(s). The persona refresh keeps `ccxp-agent.md.bak-*`; the schema bump keeps `ccxp-ledger.json.bak-*`. A schema-3 script refuses to write a v4 file (`ledger.sh` newer-schema guard), so restore the `.bak` when rolling back after a thread was created.
 
-## Rollout and rollback
+## Root cause
 
-- **Rollout**: merge only; this job cuts no tag, release or plugin promote. After the maintainer's later release and plugin update, `hooks/persona-check.sh` refreshes `<profile>/agents/ccxp-agent.md` on the next prompt (restart if behavior does not show). The ledger migrates on its first write.
-- **Rollback**: revert the PR(s). The persona refresh keeps `ccxp-agent.md.bak-*`; the ledger schema bump keeps `ccxp-ledger.json.bak-*`. Old scripts refuse a newer schema (read-only), so restore the `.bak` when rolling back after migration.
+- Not a defect: the ledger was designed around items (n/r/k) in `ledger.sh` (first versions listed in `dev/JOURNAL/2026-10-27-ccxp-agent-ledger.md`), with no grouping concept; threads are the missing layer.
+- Verified: `ledger-read` at `ledger.sh:175` builds a fixed shape, so unknown keys are dropped on write.
+
+## Repo file references
+
+| File | Lines | Purpose |
+|---|---|---|
+| `hud/scripts/ledger.sh` | `165-260`, `403-430`, `1015-1230` | schema, reader, writer, reply, check, dispatcher |
+| `hud/scripts/ledger-threads.sh` | new | thread table, aliases, migration (phase 1) |
+| `hud/scripts/ledger.md` | `105-140` | file shape and migration docs |
+| `agent-pairing/assets/ccxp-agent.md` | `144-171` | reply format, reference ids, ledger rules (phase 2) |
+| `hud/model.ts`, `hud/render.tsx` | `140-150` | HUD ledger cell (phase 3) |
+| `tests/ledger.bats`, `tests/ledger_threads.bats` | new/updated | BATS per behavior |
+
+## Test plan
+
+- [ ] Unit: `tests/ledger_threads.bats` covers add/set/ask/answer/state/link/alias/merge/resolve/list/show, migration (dry-run, idempotent), `start --thread`, `next add --thread`, alias resolution.
+- [ ] Compatibility: `tests/ledger.bats` still passes with the schema 4 expectations; a v3 file loads unchanged and gets a `.bak` on first write.
+- [ ] Phase 2: reply grouped by thread blocks, `check` handle validation, persona size under the cap (`tests/agent_pairing.bats`).
+- [ ] Migration only ever run on a copy of a ledger, never on the owner's live file.
+- [ ] Post-merge: owner tries grouped replies on the live ledger after the plugin update.
+
+## Done criteria
+
+- [ ] Thread table, alias table and subcommands exist and old refs resolve: `tests/ledger_threads.bats`.
+- [ ] Schema bump with a `.bak` and v3 compatibility: `tests/ledger.bats` (migration test) and `tests/ledger_threads.bats`.
+- [ ] Replies group by thread and persona rules ship under the size cap: `tests/agent_pairing.bats`, `agent-pairing/threads.md`.
+- [ ] HUD shows thread state counts: `hud/pure.test.ts`.
+- [ ] Docs and rollout note: `hud/scripts/ledger.md`, `agent-pairing/persona-refresh.md`.
+
+## Closed
+
+Written at close (Phase 7) with the shipped PR numbers; phase 1 ships in the first implementation PR.
+
+## Skills invoked
+
+Written at close (Phase 7.0).
