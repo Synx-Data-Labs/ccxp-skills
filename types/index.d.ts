@@ -124,7 +124,7 @@ export type Ledger = {
   stats: JobStats | null
   /** Parked items; the HUD shows only the count (length). */
   parked: { id: string }[]
-  /** Thread counts by state (ledger schema 4 `threads`; closed ones are not counted). Absent on older helpers and v3 ledgers. */
+  /** Thread counts by state (ledger schema 4 `threads`; closed ones are not counted). Zeros on a v3 ledger; absent on older helpers. */
   threads?: { waiting: number; open: number; parked: number }
   next_job: number
   updated_at: string

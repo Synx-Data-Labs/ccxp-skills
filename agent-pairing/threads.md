@@ -35,8 +35,17 @@ briefing file. The ledger stores threads and an alias table (schema 4); `hud/scr
 The `n`, `s` and `k` counters keep running after threads exist, so an old ref is never issued twice; aliases map old refs to threads
 (`thread alias`, `thread migrate`).
 
+## Grouping threads
+
+- `thread migrate` seeds one thread per Next and parked item, so related items start apart. Group them with `thread merge <from> <into>` (links, aliases and
+  running jobs move; `<from>` stays as an alias, so its old refs and slug keep resolving). When both threads hold an open question the target's is
+  kept and a warning names the dropped one: answer or move it first.
+- `thread link <handle> task|pr|job|decision <value>` adds a task, PR, job or decision to a thread; a job belongs to one thread at a time.
+
 ## Migration and rollout
 
-- `thread migrate --dry-run` lists the threads it would seed from Next and parked items; `thread migrate` writes them (idempotent). Run it
-  only when the owner asks, and never test it on the live ledger: use a copy (`CCXP_LEDGER_FILE=<copy>`).
+- Steps: `thread migrate --dry-run` lists the threads it would seed from Next and parked items; `thread migrate` writes them (idempotent); then
+  `thread merge` groups related ones and `thread set <handle> --context <abs path>` adds missing briefings (`check` fails `NO-BRIEFING` until then).
+  Run it only when the owner asks, and never test it on the live ledger: use a copy (`CCXP_LEDGER_FILE=<copy>`).
+- Slack transport for threads is a separate later task; the grouped reply is the contract it will reuse.
 - Persona changes reach a session through the persona refresh (`persona-refresh.md`); the schema bump keeps a `.bak` of the ledger.

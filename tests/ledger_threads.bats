@@ -330,3 +330,16 @@ threaded_ledger() {
   run bash "$LEDGER" check "$BATS_TEST_TMPDIR/p.txt"
   [ "$status" -eq 0 ]
 }
+
+@test "docs: ledger.md, threads.md, glossary and the rollout note describe the shipped thread behavior" {
+  grep -q '`thread default`' "$REPO_ROOT/hud/scripts/ledger.md"
+  grep -q 'Unthreaded:' "$REPO_ROOT/hud/scripts/ledger.md"
+  grep -q 'NO-BRIEFING thread' "$REPO_ROOT/hud/scripts/ledger.md"
+  ! grep -q 'Phase 1 only stores' "$REPO_ROOT/hud/scripts/ledger.md"
+  grep -q '^## Grouping threads$' "$REPO_ROOT/agent-pairing/threads.md"
+  grep -q 'thread migrate --dry-run' "$REPO_ROOT/agent-pairing/threads.md"
+  grep -q '^- \*\*thread (owner handle)\*\*' "$REPO_ROOT/glossary.md"
+  grep -q 'schema 3 script refuses to write a v4 file' "$REPO_ROOT/agent-pairing/persona-refresh.md"
+  grep -q 'threads 2 waiting' "$REPO_ROOT/hud/README.md"
+  grep -q 'threads 2 waiting' "$REPO_ROOT/hud/HELP.md"
+}
