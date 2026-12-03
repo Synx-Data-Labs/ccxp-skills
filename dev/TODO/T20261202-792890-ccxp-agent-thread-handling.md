@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: this conversation, 2026-12-02
 description: Threads (slug) plus tasks (T id) replace n/r refs for the owner in ccxp-agent replies, ledger and HUD
+claimed_by: cc1-50ac6891:193cb041a45a5d4a
+claimed_role: interactive
+scheduled: 2026-11-30
 ---
 
 # T20261202-792890: Add thread handling to ccxp-agent (thread + task replace n and r)
