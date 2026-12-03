@@ -263,7 +263,7 @@ ledger-update() {
   cur=$(ledger-read)
   tmp=$(mktemp "$f.XXXXXX") || return 1
   if printf '%s' "$cur" | jq -c "$@" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      "$filter | .schema = 4 | .updated_at = \$now | .next_job = (.lifetime_jobs + 1)" > "$tmp" 2>/dev/null; then
+      "$filter | .schema = 4 | .updated_at = \$now | .next_job = (.lifetime_jobs + 1)" > "$tmp" 2>/dev/null && [[ -s "$tmp" ]]; then
     chmod 600 "$tmp" 2>/dev/null
     LEDGER_LAST=$(<"$tmp")
     ledger-migrate-backup "$f" || { unlink "$tmp" 2>/dev/null; return 1; }
@@ -1068,7 +1068,7 @@ ledger() {
         | .lifetime_jobs = ([.lifetime_jobs, $n] | max)
         | (.running[] | select(.job == $n) | .thread) as $jt
         | if $jt != "" and (.threads | map(.slug) | index($jt)) then
-            .threads |= map(if .slug == $jt then .links.jobs = ((.links.jobs + [$n]) | unique) else . end)
+            .threads |= map(if .slug == $jt then .links.jobs = ((.links.jobs + [$n]) | unique) else .links.jobs -= [$n] end)
             | .aliases["r" + ($n | tostring)] = $jt
           else . end' \
         --argjson n "$((10#${POS[0]}))" --arg t "$title" --arg c "$CTX" --argjson hc "$HAVE_CTX" --arg hm "$(date +%H:%M)" --arg s "$SAT" --argjson hs "$HAVE_SAT" --arg day "$(date +%F)" --arg sha "$SHA" \
@@ -1176,6 +1176,7 @@ ledger() {
     next | input | action) case "${1:-}" in
         add) shift; ledger-args "$@" || return 2
           [[ -n "$CTX" ]] || echo "ledger: warning: next add without --context (every item needs a context file)" >&2
+          if [[ "$HAVE_THR" == true ]]; then thread-resolve "$THR" >/dev/null || { echo "ledger: unknown thread: $THR (nothing added)" >&2; return 2; }; fi
           local added; added=$(ledger-add "${POS[0]:-}" "$CTX" "$REF") || return $?
           printf '%s\n' "$added"
           if [[ "$HAVE_THR" == true ]]; then thread-adopt-next "$THR" "$added" || return $?; fi

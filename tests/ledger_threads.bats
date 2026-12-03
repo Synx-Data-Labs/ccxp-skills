@@ -157,3 +157,34 @@ JSON
   [ "$(bash "$LEDGER" thread list | cut -f1)" = "keep" ]
   grep -q '^## Running (0)$' "$(dirname "$CCXP_LEDGER_FILE")/ledger.md"
 }
+
+@test "review fixes: next add --thread with an unknown thread adds nothing; merge of a vanished thread never empties the ledger" {
+  bash "$LEDGER" thread add keep --title Keep
+  run bash "$LEDGER" next add "q" --context /ctx/n1-x.md --thread nope
+  [ "$status" -eq 2 ]
+  [ "$(bash "$LEDGER" show | jq '.next | length')" = "0" ]
+  run bash "$LEDGER" thread merge gone keep; [ "$status" -ne 0 ]
+  [ -s "$CCXP_LEDGER_FILE" ]
+  [ "$(bash "$LEDGER" thread list | cut -f1)" = "keep" ]
+}
+
+@test "review fixes: a job is linked from one thread at a time; migrate keeps the first r alias; short task ids resolve" {
+  bash "$LEDGER" thread add b --title B; bash "$LEDGER" thread add c --title C
+  bash "$LEDGER" thread link b job 7; bash "$LEDGER" thread link c job 7
+  [ "$(bash "$LEDGER" thread resolve r7)" = "c" ]
+  [ "$(bash "$LEDGER" thread show b --json | jq -c .links.jobs)" = "[]" ]
+  bash "$LEDGER" thread link c task T123456
+  [ "$(bash "$LEDGER" thread resolve t123456)" = "c" ]
+  mkdir -p "$(dirname "$CCXP_LEDGER_FILE")"
+  echo '{"schema":3,"next":[{"ref":"n1","text":"first","context":"/c/n1-r45-aaa.md"},{"ref":"n2","text":"second","context":"/c/n2-r45-bbb.md"}],"ref_counters":{"n":2}}' > "$CCXP_LEDGER_FILE"
+  bash "$LEDGER" thread migrate >/dev/null
+  [ "$(bash "$LEDGER" thread resolve r45)" = "aaa" ]
+}
+
+@test "review fixes: merging two threads that both hold a question warns and keeps the target's" {
+  bash "$LEDGER" thread add a --title A; bash "$LEDGER" thread add b --title B
+  bash "$LEDGER" thread ask a "qa"; bash "$LEDGER" thread ask b "qb"
+  run bash "$LEDGER" thread merge a b
+  [ "$status" -eq 0 ]; [[ "$output" == *"both threads have an open question"* ]]
+  [ "$(bash "$LEDGER" thread show b --json | jq -r .question)" = "qb" ]
+}
