@@ -34,9 +34,12 @@
 #   ledger.sh render              print Next / Running / Parked as the reply sections + a "Ledger:" line
 #   ledger.sh reply [--tldr "<text>"]   the reply tail, plain text, to paste verbatim: Running (r<n> [HH:MM] title, context file:// url),
 #                                 Next: (n<k>, context file:// url), Parked: (k<n>, context file:// url), then "Ledger: <abs path of ccxp-ledger.md>"
+#                                 With threads (ledger.sh thread ...) reply/render group by thread instead: "Waiting on you:", "Open:", "Parked:" thread
+#                                 blocks (question, tasks, PRs, briefing, the thread's running r<n> rows), then "Unthreaded:"; see agent-pairing/threads.md
 #   ledger.sh check <replyfile|->   compare the r<n>/n<k>/k<n> refs that open a line of a draft reply with the ledger;
 #                                 prints each MISSING (in ledger, not in reply) / EXTRA (in reply, not in ledger) ref, and each
-#                                 NO-CONTEXT ref (a running, next or parked item with an empty context); exit 1 on any
+#                                 NO-CONTEXT ref (a running, next or parked item with an empty context); with threads also MISSING/EXTRA
+#                                 "thread <slug>" lines and NO-BRIEFING thread <slug>; exit 1 on any
 #   context is required for every running, next and parked item: reply shows "context: MISSING", next add / park warn on stderr
 #   ledger.sh input|action add|done   DEPRECATED aliases of next add|done
 #   ledger.sh ref next <n|s|k>    allocate and print the next ref (for s and k)
@@ -225,6 +228,9 @@ ledger-render() {
       def sect($name; $items): "## " + $name + " (" + ($items | length | tostring) + ")\n"
         + (if ($items | length) == 0 then "- none" else ($items | join("\n")) end) + "\n";
       "# CCXP ledger\n\nUpdated: " + (.updated_at // "") + "\n\nLedger: file://" + ($md | enc) + "\n\n"
+      + (if (.threads | length) == 0 then "" else sect("Threads"; [.threads[] | select(.state != "closed")
+          | "- \(.slug) [\(.state)] \(.title)" + (if .question != "" then " | " + .question else "" end) + "\n  "
+            + (if .briefing != "" then "file://" + (.briefing | enc) else "(none)" end)]) + "\n" end)
       + sect("Running"; [.running[] | item("r\(.job) [\(if .started_at != "" then .started_at else "--:--" end)] \(.title)\(tasknote)")]) + "\n"
       + sect("Next"; [.next[] | item("\(.ref) \(.text)")]) + "\n"
       + sect("Parked"; [.parked[] | item(.id + (if .title then " " + .title else "" end))])
@@ -398,6 +404,7 @@ ledger-render-text() {
   [[ "$md" == /* ]] || md="$(pwd)/$md"
   dec=$(decisions-summary)
   decisions-render-file
+  if [[ $(ledger-read | jq '.threads | length') -gt 0 ]]; then ledger-reply "" yes; return; fi
   ledger-read | jq -r --arg md "$md" --arg dec "$dec" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK"'
     def enc: split("/") | map(@uri) | join("/");
     def ctx: if .context != "" then "\n  file://" + (.context | enc) else "" end;
@@ -428,14 +435,18 @@ ledger-reply() {
   local md dec=""; md=$(ledger-md-file)
   [[ "$md" == /* ]] || md="$(pwd)/$md"
   [[ "${2:-}" == "no" ]] || dec=$(decisions-summary)
-  ledger-read | jq -r --arg md "$md" --arg tldr "${1:-}" --arg dec "$dec" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK"'
-    def enc: split("/") | map(@uri) | join("/");
+  ledger-read | jq -r --arg md "$md" --arg tldr "${1:-}" --arg dec "$dec" --argjson az "$(authz-effective-if-file)" "$LEDGER_JQ_TASK$LEDGER_JQ_THREADS"'
     def ctx: if .context != "" then "\n  file://" + (.context | enc) else "\n  context: MISSING" end;
     def sect($name; $rows): if ($rows | length) == 0 then empty else $name + "\n" + ($rows | join("\n")) + "\n" end;
+    . as $L |
     (if $tldr != "" then "TL;DR: " + $tldr + "\n" else empty end),
+    (if (.threads | length) > 0 then
+      tgroup($L; "Waiting on you:"; "waiting-on-you"), tgroup($L; "Open:"; "open"), tgroup($L; "Parked:"; "parked"), unthreaded($L)
+    else
     sect("Running:"; [.running[] | "r\(.job) [\(if .started_at != "" then .started_at else "--:--" end)] \(.title)\(tasknote)" + ctx]),
     sect("Next:"; [.next[] | "\(.ref) \(.text)" + ctx]),
-    sect("Parked:"; [.parked[] | .id + (if .title then " " + .title else "" end) + ctx]),
+    sect("Parked:"; [.parked[] | .id + (if .title then " " + .title else "" end) + ctx])
+    end),
     (if ($az | length) == 0 then empty else sect("Authorization:"; [$az[] | "  " + .key + ": " + .value]) end),
     (if $dec != "" then $dec + "\n" else empty end),
     "Ledger: " + $md'
@@ -446,11 +457,25 @@ ledger-check() {
   local src="${1:-}" draft want got missing extra rc=0
   [[ -n "$src" ]] || { echo "usage: ledger.sh check <replyfile|->" >&2; return 2; }
   if [[ "$src" == "-" ]]; then draft=$(cat); else [[ -r "$src" ]] || { echo "ledger: cannot read $src" >&2; return 2; }; draft=$(<"$src"); fi
-  want=$(ledger-read | jq -r '[(.running[] | "r\(.job)"), (.next[] | .ref), (.parked[] | .id)] | .[]' | sort -u)
+  # Threaded ledger: every running job stays listed (under its thread), a Next or parked item owned by a thread (old ref aliased) is
+  # covered by the thread's block, and each open/waiting/parked thread must appear as a "thread <slug>" line. Old refs that resolve
+  # (an item, a job, or an alias) are never EXTRA.
+  want=$(ledger-read | jq -r '. as $L | [(.running[] | "r\(.job)"), (.next[] | select(.ref as $r | $L.aliases[$r] == null) | .ref),
+    (.parked[] | select(.id as $r | $L.aliases[$r] == null) | .id)] | .[]' | sort -u)
+  local known; known=$(ledger-read | jq -r '[(.running[] | "r\(.job)"), (.next[] | .ref), (.parked[] | .id), (.aliases | keys[])] | .[]' | sort -u)
+  local twant tgot; twant=$(ledger-read | jq -r '.threads[] | select(.state != "closed") | .slug' | sort -u)
+  tgot=$(printf '%s\n' "$draft" | sed -nE 's/^[[:space:]]*([-*+]|[0-9]+[.)])?[[:space:]]*[*_]*thread[[:space:]]+([a-z0-9][a-z0-9._-]*)([^a-z0-9._-].*)?$/\2/p' | sort -u)
   got=$(printf '%s\n' "$draft" | sed -nE 's/^[[:space:]]*([-*+]|[0-9]+[.)])?[[:space:]]*[*_]*([rnk][0-9]{1,9})([^0-9A-Za-z].*)?$/\2/p' \
     | sed -E 's/^([rnk])0+([0-9])/\1\2/' | sort -u)
   missing=$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed '/^$/d')
-  extra=$(comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed '/^$/d')
+  extra=$(comm -13 <(printf '%s\n' "$known") <(printf '%s\n' "$got") | sed '/^$/d')
+  local tmiss textra
+  tmiss=$(comm -23 <(printf '%s\n' "$twant") <(printf '%s\n' "$tgot") | sed '/^$/d')
+  textra=$(comm -13 <(printf '%s\n' "$twant") <(printf '%s\n' "$tgot") | sed '/^$/d')
+  [[ -z "$tmiss" ]] || { while read -r r; do echo "MISSING thread $r (in ledger, not in reply)"; done <<<"$tmiss"; rc=1; }
+  [[ -z "$textra" ]] || { while read -r r; do echo "EXTRA thread $r (in reply, not an open thread in the ledger)"; done <<<"$textra"; rc=1; }
+  local nobrief; nobrief=$(ledger-read | jq -r '.threads[] | select(.state != "closed" and .briefing == "") | .slug')
+  [[ -z "$nobrief" ]] || { while read -r r; do echo "NO-BRIEFING thread $r (briefing file is required: thread set $r --context <abs path>)"; done <<<"$nobrief"; rc=1; }
   [[ -z "$missing" ]] || { while read -r r; do echo "MISSING $r (in ledger, not in reply)"; done <<<"$missing"; rc=1; }
   local nocx; nocx=$(ledger-read | jq -r '[(.running[] | select(.context == "") | "r\(.job)"), (.next[] | select(.context == "") | .ref),
     (.parked[] | select(.context == "") | .id)] | .[]')

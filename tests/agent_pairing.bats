@@ -746,3 +746,18 @@ install_outdated_agent() {
   grep -q "ONLY with the owner's approval" "$f"
   grep -q 'decision review' "$f"
 }
+
+@test "asset: thread rules (routing, thread default, threads.md pointer) live in the persona; the ref-id detail lives in threads.md" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/threads.md"
+  grep -q 'Threads, tasks and reference IDs' "$f"
+  grep -q '`<handle>: <answer>`' "$f"
+  grep -q 'thread default' "$f"
+  grep -q 'agent-pairing/threads.md' "$f"
+  grep -q 'subcommand of it too (not `thread migrate` unasked)' "$f"
+  [ -f "$d" ]
+  grep -q '^## Routing owner answers$' "$d"
+  grep -q 'Unique and stable' "$d"
+  grep -q 'thread.md\|threads.md' "$REPO_ROOT/agent-pairing/SKILL.md"
+  grep -q 'Thread handling rollout' "$REPO_ROOT/agent-pairing/persona-refresh.md"
+  [ "$(wc -c < "$f")" -lt 48500 ]
+}
