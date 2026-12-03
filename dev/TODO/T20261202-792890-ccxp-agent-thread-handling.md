@@ -7,8 +7,6 @@ description: Threads (slug) plus tasks (T id) replace n/r refs for the owner in 
 
 # T20261202-792890: Add thread handling to ccxp-agent (thread + task replace n and r)
 
-> `/Users/xlj/.claude-work/plugins/cache/ccxp-skills/ccxp-skills/6.11.0` = skills root; paths below are repo-relative.
-
 ## Problem
 
 - **Type**: feature
