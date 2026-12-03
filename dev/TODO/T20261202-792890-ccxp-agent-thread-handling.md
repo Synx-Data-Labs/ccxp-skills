@@ -21,7 +21,7 @@ scheduled: 2026-11-30
 ## Problem
 
 - Owner goal: "since CC (claude code) is lack of thread handling, and I need to response in threads, anyway to we can add such to ccxp-agent?" and "can we have the thread handling replace our n and r, e.g. thread + task will be good enough for context tracking and discussion?" then "go".
-- Replies list Running, Next and Parked by n/r/k number (`hud/scripts/ledger.sh:403`, `ledger-reply`), so ~70 unrelated Next items sit in one flat list and an answer has to cite `n57` with no topic around it.
+- Replies list Running, Next and Parked by n/r/k number (`hud/scripts/ledger.sh:407`, `ledger-reply`), so ~70 unrelated Next items sit in one flat list and an answer has to cite `n57` with no topic around it.
 - Persona rules for refs are spread over `agent-pairing/assets/ccxp-agent.md:151-154` (reference ids, citations); the ledger has no notion of a topic, only items.
 - Done looks like: the owner cites a thread slug or a task id, answers several threads in one message, and every old n/r/k ref still resolves.
 
@@ -42,7 +42,7 @@ scheduled: 2026-11-30
   - A v3 file loads unchanged; its first write keeps a `.bak` (`ledger-migrate-backup`) and adds empty tables.
   - Old refs resolve through `aliases`; `n`/`s`/`k` counters keep running, so a ref is never issued twice.
 - **Phase 2 (reply and persona)**: `ledger.sh reply`/`render` print thread blocks (title, state, open question, tasks, PRs, jobs as `r<n>`, briefing url) plus an "unthreaded" block for rows without a thread; persona rules: no prefix = thread of the last single open question, ambiguous = ask one line, owner routes with `handle: answer`, `check` validates thread handles. Detail goes to `agent-pairing/threads.md`; the persona gets a few lines after trimming the ref-id prose.
-- **Phase 3 (HUD)**: the jobs/ledger cells show thread counts by state (`hud/model.ts`, `hud/render.tsx`) and keep `r<n>` for running jobs.
+- **Phase 3 (HUD)**: the WORK cells (`hud/model.ts:1296-1315`) add thread counts by state next to `parked N`; job numbers stay hidden there (owner decision 2026-11-24, `hud/model.ts:1286`) and r stays internal.
 - **Phase 4 (docs and tests)**: `hud/scripts/ledger.md`, `agent-pairing/threads.md`, glossary entry, BATS per script behavior.
 - **Alternatives rejected**:
   - Extra keys on schema 3: an old script drops them on its next write, losing threads silently.
@@ -61,11 +61,11 @@ scheduled: 2026-11-30
 
 | File | Lines | Purpose |
 |---|---|---|
-| `hud/scripts/ledger.sh` | `165-260`, `403-430`, `1015-1230` | schema, reader, writer, reply, check, dispatcher |
+| `hud/scripts/ledger.sh` | `165-260`, `407-450`, `1016-1195` | schema, reader, writer, reply, check, dispatcher (it sources `ledger-threads.sh` and routes `thread` to it) |
 | `hud/scripts/ledger-threads.sh` | new | thread table, aliases, migration (phase 1) |
 | `hud/scripts/ledger.md` | `105-140` | file shape and migration docs |
 | `agent-pairing/assets/ccxp-agent.md` | `144-171` | reply format, reference ids, ledger rules (phase 2) |
-| `hud/model.ts`, `hud/render.tsx` | `140-150` | HUD ledger cell (phase 3) |
+| `hud/model.ts` | `140-150`, `1286-1315` | ledger parsing and the WORK cells (phase 3) |
 | `tests/ledger.bats`, `tests/ledger_threads.bats` | new/updated | BATS per behavior |
 
 ## Test plan
