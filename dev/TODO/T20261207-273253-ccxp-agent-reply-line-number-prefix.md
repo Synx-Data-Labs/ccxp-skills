@@ -13,13 +13,22 @@ description: ccxp-agent replies carry an L<n> line-number prefix so the owner ca
 ## Problem
 
 - **Type**: feature
-- Owner words: "for ccxp-agent response, I'd like to have a LINE number prefix, so that I can quicky provide context when I reply." (decision d216).
+- Owner words: "for ccxp-agent response, I'd like to have a LINE number prefix, so that I can quicky provide context when I reply." (decision d216, superseded by the update below; the new ref is printed by `ledger.sh`).
 - Today the owner can only cite a thread slug, a task id or an old ref (`agent-pairing/threads.md`, "Routing owner answers"); there is no handle for "this line of the reply", so a short answer about one line needs a retyped quote.
 - Done looks like: every ccxp-agent reply line carries `L1`, `L2`, ... (restarting per reply), and an owner message citing `L3` is resolved by the dispatcher against its own previous reply.
 - Dedup check: `dev/TODO` and `dev/JOURNAL` hold no line-numbering task; the nearest is T20261202-792890 (thread handles, Done), which this extends and must not break.
 - Facts for the design (verified at 9c9dc2b):
   - The persona is `agent-pairing/assets/ccxp-agent.md` (there is no `dispatcher.md`); its `## Style` section is at line 225, and the file is 48300 bytes against a 48500 cap (`tests/agent_pairing.bats`), so the rule must live in a doc under `agent-pairing/` with only a few persona lines.
   - `ledger.sh reply` (`hud/scripts/ledger.sh:434`, `ledger-reply`) prints the reply tail, which the persona pastes verbatim; `render` goes through `ledger-render-text` (line 402).
+
+## Owner update (quoted, 2026-12-07)
+
+> "for the line number, i need it in a different color, orange, or gray (e.g. not disturbing my reading), and also keep it aligned, e.g. leave a 3 digits line number and right aligned"
+
+- The dispatcher currently renders the prefix as inline code with the number right-aligned in 3 characters (`  1`, ` 12`); the Claude Code terminal shows inline code in its own code colour.
+- The design must confirm which colour is actually rendered (check in a real session, not from docs).
+- The design must settle whether a truly gray or dim style is possible in Claude Code markdown (inline code, emphasis, ANSI escapes in pasted `ledger.sh` output); if not, state the fallback (for example the inline-code colour, or a dim bracket form) and why.
+- Alignment: 3-character right-aligned field (`L` plus number fits `L  1` ... `L999`), kept stable across the reply.
 
 ## Questions the design must settle
 
