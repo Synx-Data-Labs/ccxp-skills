@@ -622,6 +622,22 @@ dmd() { echo "$(dirname "$CCXP_LEDGER_FILE")/ccxp-decisions.md"; }
   [ "$(ls "$(dirname "$(dj)")" | grep -c '^ccxp-decisions.json\.')" = "0" ]
 }
 
+@test "decision add/supersede: warns on stderr when the text names a T<id>, still records (d85)" {
+  run bash -c 'bash "$1" decision add "Use rebase for T20261207-302971 only" 2>&1 >/dev/null' _ "$LEDGER"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"T20261207-302971"* ]]
+  [[ "$output" == *"dev/TODO/T20261207-302971-*.md"* ]]
+  [ "$(jq -r '.decisions[0].ref' "$(dj)")" = "d1" ]
+  run bash -c 'bash "$1" decision supersede d1 "Rebase for T20261207-302971 and T20261207-340210" 2>&1 >/dev/null' _ "$LEDGER"
+  [[ "$output" == *"T20261207-302971"* ]]
+  [ "$(jq -r '.decisions[1].ref' "$(dj)")" = "d2" ]
+}
+
+@test "decision add: no warning when the text names no task" {
+  run bash -c 'bash "$1" decision add "Never squash-merge" 2>&1 >/dev/null' _ "$LEDGER"
+  [[ "$output" != *"design section"* ]]
+}
+
 @test "decision enforce: optional enforced_by shows in list, show and the md; clear with no target; old files still read" {
   bash "$LEDGER" decision add "Rebase before merge" >/dev/null
   [ "$(jq -r '.decisions[0].enforced_by' "$(dj)")" = "" ]

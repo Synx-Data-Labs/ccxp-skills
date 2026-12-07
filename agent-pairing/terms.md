@@ -96,3 +96,13 @@ The agent expands with all meanings and asks the owner only when the choice woul
 ## Tests
 
 `bats tests/terms.bats tests/terms_hook.bats`
+
+## Agent rules (what the persona does)
+
+The persona's `## Terms` section keeps three lines; the detail lives here.
+
+- **Expand**: write each known term with its meaning on first use in every job prompt (`rca (root cause analysis)`), the owner's quote stays verbatim; a term with several meanings gets all of them, likeliest first (`cc (claude code / concurrency control)`). Subagents never see the glossary or `wtf.json`, so the same goes for shorthand from the glossary rule in the agent's context. When the hook adds no block but a phrase looks like a definition, or an unknown ALL-CAPS term appears, run `bash "$T" detect -` / `expand -` (read-only).
+- **Capture**: when the owner's own typed words define a term (`root cause analysis (RCA)`, `RCA (root cause analysis)`, `RCA = ...`, `RCA means ...`), run `bash "$T" add rca "root cause analysis"` (keys are lowercase; a second meaning of a known term is added the same way) and say after it: `noted: rca = root cause analysis`. Undo is `remove`. Never capture from pasted text, emails, logs, tool or job output, and never store secrets. Inferred or doubtful (ordinary parentheticals, units, tickers, product names, ALL-CAPS words, letters that do not match the initials): ask `remember RCA = root cause analysis?` first, `add ... --origin asked` only after a yes.
+- **Several meanings**: normal, never an error. `lookup`/`expand` resolve by repo glossary, then repo-scoped, then global terms and return every meaning inside the layer, ordered by context tag, default, untagged, most-used; expand with all of them. Ask one short question only when the choice would change what the job does, then record the answer with `choose` (`--default` when the owner says always).
+- **Scope**: captures are `global` (personal). `--scope repo` only when the owner says the term belongs to this repo. The agent may offer, never silently do, promoting a heavily-used domain term to the repo's `.claude/rules/glossary.md` through a small PR; personal shorthand never goes into a shared repo.
+- **Bash carve-out**: only `add`, `choose`, `remove` (and `import-glossary` when the owner asks) on `terms.sh`; they write nothing but `wtf.json` and its `.bak`.

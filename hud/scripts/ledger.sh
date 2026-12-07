@@ -813,6 +813,13 @@ decisions-review-after() {
 }
 
 # decision add|supersede|retire|list|show ...
+# d85: a decision that names one task belongs in that task file's design section; warn (never refuse).
+decisions-task-warn() {
+  local t; t=$(printf '%s' "$1" | grep -oE 'T[0-9]{8}-[0-9]{6}' | head -1 || true)
+  [[ -z "$t" ]] || echo "ledger: note: this text names $t; a decision that belongs to one task goes in that task file's design section (dev/TODO/$t-*.md), the log holds only cross-task standing rules (d85). Recorded anyway." >&2
+  return 0
+}
+
 ledger-decision() {
   local sub="${1:-}"; shift || true
   case "$sub" in
@@ -821,6 +828,7 @@ ledger-decision() {
       local text; text=$(ledger-bounded "${POS[0]:-}" 400 "decision text") || return 2
       [[ -n "$text" ]] || { echo "ledger: empty decision text" >&2; return 2; }
       decisions-ctx-ok || return 2
+      decisions-task-warn "$text"
       decisions-update '.counter += 1 | .decisions += [{ref: ("d" + (.counter | tostring)), text: $t, quote: $q, scope: $s,
           context: $c, source: $src, enforced_by: $enf, added_at: $now, status: "active", superseded_by: "", reason: "", closed_at: ""}]' \
         --arg t "$text" --arg q "$QUOTE" --arg s "${SCOPE:-global}" --arg c "$CTX" --arg src "$SRC" --arg enf "$ENF" || return 1
@@ -832,6 +840,7 @@ ledger-decision() {
       text=$(ledger-bounded "${POS[1]:-}" 400 "decision text") || return 2
       [[ -n "$text" ]] || { echo "ledger: empty decision text" >&2; return 2; }
       decisions-ctx-ok || return 2
+      decisions-task-warn "$text"
       st=$(decisions-status "$r")
       [[ -n "$st" ]] || { decisions-missing "$r"; return 1; }
       [[ "$st" == active ]] || { echo "ledger: $r is already $st" >&2; return 1; }

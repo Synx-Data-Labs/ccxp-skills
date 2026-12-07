@@ -84,7 +84,6 @@ reprioritize.
 - [T20261124-271756](T20261124-271756-sensitive-name-alias-list-check-d96.md): Customer and partner name check driven by an alias list (d96)
 - [T20261124-181781](T20261124-181781-slack-internal-channel-whitelist-d100.md): Slack internal-channel whitelist as config (d100)
 - [T20261124-141354](T20261124-141354-rulebook-rerender-trigger-d113.md): Rulebook re-render trigger on decision changes (d113)
-- [T20261124-209545](T20261124-209545-persona-trim-after-decision-moves.md): Persona trim after the decision moves (d155)
 - [T20261109-107704](T20261109-107704-ledger-context-file-naming.md): Ledger context file naming for Next items
 - [T20261122-192945](T20261122-192945-hud-one-ci-with-failed-run-url.md): HUD shows one CI, with the failed run URL when red
 - [T20261123-135901](T20261123-135901-scrub-pii-from-public-repo.md): Scrub PII from the public repo
@@ -100,7 +99,6 @@ reprioritize.
 - [T20261207-165038](T20261207-165038-address-pr-entry-gate-docs-only-journal-amendment.md): `/address-pr` entry gate says `unknown` for a docs-only journal amendment on a closed task
 - [T20261207-241271](T20261207-241271-bus-init-refuses-name-used-by-another-profile.md): `bus init` refuses a name another profile's config already uses (home/work mix-ups, part c)
 - [T20261207-248252](T20261207-248252-ledger-move-to-another-profile-ledger.md): `ledger.sh move <ref> --to-ledger <path>` for cross-profile moves
-- [T20261207-302971](T20261207-302971-task-scoped-decisions-in-task-file-d85.md): Task-scoped decisions live in the task file, not the global decisions log (d85)
 - [T20261207-340210](T20261207-340210-dispatcher-checks-target-repo-profile-before-dispatch.md): Dispatcher checks the target repo's profile before dispatch (home/work mix-ups, part a)
 - [T20261207-874095](T20261207-874095-lint-ledger-rows-from-the-other-profile.md): Lint ledger rows, threads and decisions whose repo belongs to the other profile (home/work mix-ups, part b)
 - [T20261207-273253](T20261207-273253-ccxp-agent-reply-line-number-prefix.md): ccxp-agent replies carry an L<n> line-number prefix

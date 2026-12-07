@@ -19,4 +19,4 @@ Scope notes:
 - [T20261124-271756](../TODO/T20261124-271756-sensitive-name-alias-list-check-d96.md) — d96: customer and partner name check driven by an alias list
 - [T20261124-181781](../TODO/T20261124-181781-slack-internal-channel-whitelist-d100.md) — d100: Slack internal-channel whitelist as config
 - [T20261124-141354](../TODO/T20261124-141354-rulebook-rerender-trigger-d113.md) — d113: rulebook re-render trigger on decision changes
-- [T20261124-209545](../TODO/T20261124-209545-persona-trim-after-decision-moves.md) — d155: persona trim after the decision moves
+- [T20261124-209545](../JOURNAL/2026-12-07-T20261124-209545-persona-trim-after-decision-moves.md) — d155: persona trim after the decision moves

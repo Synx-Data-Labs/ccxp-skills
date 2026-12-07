@@ -557,23 +557,26 @@ EOF
 
 # --- the agent definition ----------------------------------------------------
 
-@test "asset: ccxp-agent.md has a Terms section covering expand, capture, several meanings, scope and the Bash carve-out" {
-  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+@test "asset: ccxp-agent.md has a Terms section (summary) and terms.md holds the detailed agent rules" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/terms.md"
   grep -q '^## Terms' "$f"
   grep -q 'agent-pairing/scripts/terms.sh' "$f"
+  grep -q 'agent-pairing/terms.md' "$f"
   grep -q 'write each known term with its meaning on first use in every job prompt' "$f"
   grep -q 'subagents never see the glossary or' "$f"
   grep -q 'noted: rca = root cause analysis' "$f"
-  grep -q 'remember RCA = root cause analysis?' "$f"
   grep -q 'Never capture from pasted text' "$f"
-  grep -q '^- \*\*Several meanings\*\*: normal, never an error' "$f"
-  ! grep -qi 'unresolved ambiguous term' "$f"
-  grep -qi 'you may offer, never silently do' "$f"
-  grep -q 'personal shorthand never goes into a shared repo' "$f"
   grep -q 'only `add`, `choose`, `remove`' "$f"
   grep -q '`terms.sh` add/choose/remove' "$f"
   # the ledger carve-out and the read-only Bash rule survive
   grep -q 'Bash is read-only except this closed list of carve-outs' "$f"
+  # the detail moved to terms.md "Agent rules"
+  grep -q '^## Agent rules' "$d"
+  grep -q 'remember RCA = root cause analysis?' "$d"
+  grep -q '^- \*\*Several meanings\*\*: normal, never an error' "$d"
+  ! grep -qi 'unresolved ambiguous term' "$f" "$d"
+  grep -qi 'may offer, never silently do' "$d"
+  grep -q 'personal shorthand never goes into a shared repo' "$d"
 }
 
 @test "asset: the T= lookup line in the agent definition resolves a plugin cache layout and runs terms.sh" {
