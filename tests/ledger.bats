@@ -1616,3 +1616,15 @@ cx_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   bash "$LEDGER" start 10 "new"
   [ "$(bash "$LEDGER" show | jq -r '.running[] | select(.job == 9) | .context')" = "/retired/link/c.md" ]
 }
+
+@test "decision archive keeps the stored \${CLAUDE_CONFIG_DIR} form for profile-dir contexts" {
+  P="$BATS_TEST_TMPDIR/prof-d"; mkdir -p "$P"
+  export CLAUDE_CONFIG_DIR="$P" CCXP_PROFILE_DIR="$P" CCXP_LEDGER_FILE="$P/ccxp-ledger.json"
+  bash "$LEDGER" decision add "keep" >/dev/null
+  jq --arg c "$P/c.md" '.decisions += [range(2; 206) | {ref: ("d" + tostring), text: "old", quote: "", scope: "global", context: $c, source: "",
+        added_at: "2025-01-01T00:00:00Z", status: "retired", superseded_by: "", reason: "", closed_at: "2025-02-01T00:00:00Z"}] | .counter = 205' \
+    "$P/ccxp-decisions.json" > "$P/big.json"
+  cp "$P/big.json" "$P/ccxp-decisions.json"
+  bash "$LEDGER" decision add "trigger" >/dev/null
+  [ "$(jq -r '.decisions[0].context' "$P/ccxp-decisions-archive.json")" = '${CLAUDE_CONFIG_DIR}/c.md' ]
+}
