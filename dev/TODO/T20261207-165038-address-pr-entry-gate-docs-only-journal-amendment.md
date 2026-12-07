@@ -1,0 +1,23 @@
+---
+status: Open
+estimation: 1
+source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
+owner: Shine
+type: bug
+description: /address-pr entry gate returns verdict unknown (exit 22) for a docs-only PR that amends a closed task's journal record; allow it or give a clear verdict
+---
+
+# T20261207-165038: `/address-pr` entry gate says `unknown` for a docs-only journal amendment on a closed task
+
+## Problem
+
+- **Type**: bug
+- Seen on 75033us/pointer PR 834: a docs-only PR that amends the `dev/JOURNAL/` record of an already-closed task. The entry gate emitted verdict `unknown` and exit 22 ("ownership unresolvable"), so `/address-pr` could not proceed.
+- Cause (read from `address-pr/scripts/entry-gate.sh:82-90`): ownership comes from `task_claim.sh pr-owner`; a closed task has no claim to read, so the answer is neither `mine|untracked|free|new|owned:*` and falls into the `*)` arm (`unknown`, exit 22).
+- Options to decide in design:
+  - Treat a PR whose changed files are only under `dev/JOURNAL/` (and the task is closed) as `untracked`/`mine` (exit 0), or
+  - keep a failing verdict but a distinct, clear one (e.g. `closed-task`) with its own exit code and a message saying why.
+- Done when:
+  - a docs-only journal amendment on a closed task passes the gate (or gets the clear verdict), with a `tests/` case reproducing the PR 834 shape;
+  - a code PR on a closed task and a genuinely unresolvable ownership still return `unknown` / 22;
+  - the exit-code table in the script header and `address-pr/SKILL.md` match.
