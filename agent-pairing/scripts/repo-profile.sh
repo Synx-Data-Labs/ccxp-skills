@@ -10,25 +10,31 @@ set -euo pipefail
 
 function rp-expand() {
   local v="${1:-}"
+  v="${v%$'\r'}"
+  v="${v%%[[:space:]]#*}"
+  v="${v%"${v##*[![:space:]]}"}"
+  v="${v%;}"
   v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"
   v="${v//\$\{HOME\}/$HOME}"; v="${v//\$HOME/$HOME}"
   # shellcheck disable=SC2088 # literal tilde match on purpose
   [[ "$v" == "~" || "$v" == "~/"* ]] && v="$HOME${v#\~}"
   while [[ "$v" == */ && "$v" != "/" ]]; do v="${v%/}"; done
+  # a value we cannot resolve statically (variables, command substitution, relative path) is unknown
+  if [[ "$v" == *'$'* || "$v" == *'`'* || "$v" == *'('* || "$v" != /* ]]; then v=""; fi
   printf '%s' "$v"
 }
 
+# direnv loads the nearest .envrc at or above the repo; a parent only counts through `source_up`.
 function rp-from-envrc() {
-  local d="$1" line val
+  local d="$1" line
   while :; do
-    if [ -r "$d/.envrc" ]; then
-      line="$(grep -E '^[[:space:]]*(export[[:space:]]+)?CLAUDE_CONFIG_DIR=' "$d/.envrc" | tail -1 || true)"
-      if [ -n "$line" ]; then
-        val="${line#*CLAUDE_CONFIG_DIR=}"
-        val="${val%%[[:space:]]#*}"
-        rp-expand "$val"; return 0
-      fi
-    fi
+    while [ ! -r "$d/.envrc" ]; do
+      [ "$d" = "/" ] && return 0
+      d="$(dirname "$d")"
+    done
+    line="$(grep -E '^[[:space:]]*(export[[:space:]]+)?CLAUDE_CONFIG_DIR=' "$d/.envrc" | tail -1 || true)"
+    if [ -n "$line" ]; then rp-expand "${line#*CLAUDE_CONFIG_DIR=}"; return 0; fi
+    grep -qE '^[[:space:]]*source_up' "$d/.envrc" || return 0
     [ "$d" = "/" ] && return 0
     d="$(dirname "$d")"
   done

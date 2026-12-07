@@ -56,3 +56,22 @@ setup() {
   run bash "$RP" "$BATS_TEST_TMPDIR/nope"
   [ "$status" -eq 2 ]
 }
+
+@test "trailing comment, whitespace and CRLF are trimmed" {
+  printf 'export CLAUDE_CONFIG_DIR=$HOME/.claude-work   # note\r\n' > "$REPO/.envrc"
+  run bash "$RP" "$REPO"
+  [ "$output" = "same $HOME/.claude-work" ]
+}
+
+@test "a value that cannot be resolved statically is unknown, never other" {
+  echo 'export CLAUDE_CONFIG_DIR=$PWD/.c' > "$REPO/.envrc"
+  run bash "$RP" "$REPO"
+  [ "$output" = "unknown -" ]
+}
+
+@test "a parent .envrc counts only through source_up" {
+  echo 'export CLAUDE_CONFIG_DIR=$HOME/.claude' > "$BATS_TEST_TMPDIR/org/.envrc"
+  echo 'export FOO=1' > "$REPO/.envrc"
+  run bash "$RP" "$REPO"
+  [ "$output" = "unknown -" ]
+}
