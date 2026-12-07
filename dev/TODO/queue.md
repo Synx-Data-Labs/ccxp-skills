@@ -96,6 +96,5 @@ reprioritize.
 - [T20261130-125954](T20261130-125954-hud-kpi-cell-and-project-skill-routine-steps.md): HUD KPI cell from the ops KPI JSON, and routine steps that call repo skills
 - [T20261207-204874](T20261207-204874-hud-bus-info-cell.md): HUD bus info: setup, session name, sent and received counts
 - [T20261207-101997](T20261207-101997-ledger-store-context-paths-relative-to-claude-config-dir.md): Ledger stores context/prompt paths relative to `$CLAUDE_CONFIG_DIR`, old absolute rows stay readable (d82)
-- [T20261207-241271](T20261207-241271-bus-init-refuses-name-used-by-another-profile.md): `bus init` refuses a name another profile's config already uses (home/work mix-ups, part c)
 - [T20261207-248252](T20261207-248252-ledger-move-to-another-profile-ledger.md): `ledger.sh move <ref> --to-ledger <path>` for cross-profile moves
 - [T20261207-874095](T20261207-874095-lint-ledger-rows-from-the-other-profile.md): Lint ledger rows, threads and decisions whose repo belongs to the other profile (home/work mix-ups, part b)
