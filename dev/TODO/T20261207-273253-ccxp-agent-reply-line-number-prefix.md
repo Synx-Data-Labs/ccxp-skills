@@ -15,7 +15,7 @@ description: ccxp-agent replies carry an L<n> line-number prefix so the owner ca
 - **Type**: feature
 - Owner words: "for ccxp-agent response, I'd like to have a LINE number prefix, so that I can quicky provide context when I reply." (decision d216, superseded by the update below; the new ref is printed by `ledger.sh`).
 - Today the owner can only cite a thread slug, a task id or an old ref (`agent-pairing/threads.md`, "Routing owner answers"); there is no handle for "this line of the reply", so a short answer about one line needs a retyped quote.
-- Done looks like: every ccxp-agent reply line carries `L1`, `L2`, ... (restarting per reply), and an owner message citing `L3` is resolved by the dispatcher against its own previous reply.
+- Done looks like: every ccxp-agent reply line carries an `L<n>` number from one running counter (see the second owner update), and an owner message citing `L<n>` is resolved by the dispatcher to the most recent line with that number.
 - Dedup check: `dev/TODO` and `dev/JOURNAL` hold no line-numbering task; the nearest is T20261202-792890 (thread handles, Done), which this extends and must not break.
 - Facts for the design (verified at 9c9dc2b):
   - The persona is `agent-pairing/assets/ccxp-agent.md` (there is no `dispatcher.md`); its `## Style` section is at line 225, and the file is 48300 bytes against a 48500 cap (`tests/agent_pairing.bats`), so the rule must live in a doc under `agent-pairing/` with only a few persona lines.
@@ -30,13 +30,20 @@ description: ccxp-agent replies carry an L<n> line-number prefix so the owner ca
 - The design must settle whether a truly gray or dim style is possible in Claude Code markdown (inline code, emphasis, ANSI escapes in pasted `ledger.sh` output); if not, state the fallback (for example the inline-code colour, or a dim bracket form) and why.
 - Alignment: 3-character right-aligned field (`L` plus number fits `L  1` ... `L999`), kept stable across the reply.
 
+## Second owner update (quoted, 2026-12-07)
+
+> "I'd like you keep the unique line number, until it rotates, so that I can quickly reference to this line in multiple responses"
+
+- Numbers do not restart per reply: one counter runs across replies and wraps 999 to 1; a citation resolves to the most recent line with that number.
+- The design covers where the counter lives (survives compaction and restarts) and how a cited number maps back to text.
+
 ## Questions the design must settle
 
 - **Who numbers**: `ledger.sh reply` output (pasted verbatim, so numbering would be inside it) versus the dispatcher numbering after pasting. Decide one owner of the numbers so a reply is never numbered twice, and so the `file://` lines stay clickable.
 - **What counts as a line**: how numbering treats `file://` lines (own line, or attached to its item), fenced code blocks, tables and the `Ledger:` footer (suggest: number prose and list lines; skip or group the rest, justify the choice).
-- **Coexistence with handles**: `L<n>` is per reply and transient; thread slugs, task ids and old `n`/`k`/`s` refs are stable. Rules for a message mixing them (`kind-arm64: L3 yes`), and for an `L<n>` that is out of range or when the owner replies to an older reply (ask one line, never guess).
-- **Resolution**: the dispatcher keeps the last reply's numbered lines (where: session context only, or the ledger) and resolves `L<n>` against that reply alone.
-- **Other owner-facing text**: bus replies and job reports the dispatcher relays ("When results arrive") follow the same rule; define the numbering when one turn has several of them (one continuous sequence per reply).
+- **Coexistence with handles**: `L<n>` is unique until the counter rotates (about 999 lines), then reused; thread slugs, task ids and old `n`/`k`/`s` refs never rotate. Rules for a message mixing them (`kind-arm64: L3 yes`), and for an `L<n>` not in the log (ask one line, never guess).
+- **Resolution and storage**: a number maps to the most recent line carrying it. Decide where the counter lives so it survives compaction and restarts (for example a `ledger.sh` ref counter like `n`/`k`/`s`, with `ref next l` or a block reserved per reply) and where the text lives (for example a rolling log of the last 999 lines, written by `ledger.sh`).
+- **Other owner-facing text**: bus replies and job reports the dispatcher relays ("When results arrive") follow the same rule; define the numbering when one turn has several of them (one continuous run of the same counter).
 
 ## Scope
 
