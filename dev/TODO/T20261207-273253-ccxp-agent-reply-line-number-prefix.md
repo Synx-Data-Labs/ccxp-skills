@@ -25,7 +25,7 @@ description: ccxp-agent replies carry an L<n> line-number prefix so the owner ca
 
 > "for the line number, i need it in a different color, orange, or gray (e.g. not disturbing my reading), and also keep it aligned, e.g. leave a 3 digits line number and right aligned"
 
-- The dispatcher currently renders the prefix as inline code with the number right-aligned in 3 characters (`  1`, ` 12`); the Claude Code terminal shows inline code in its own code colour.
+- The dispatcher currently renders the prefix as inline code with the number right-aligned in 3 characters (number 1 as two leading spaces then 1, number 12 as one space then 12); the Claude Code terminal shows inline code in its own code colour.
 - The design must confirm which colour is actually rendered (check in a real session, not from docs).
 - The design must settle whether a truly gray or dim style is possible in Claude Code markdown (inline code, emphasis, ANSI escapes in pasted `ledger.sh` output); if not, state the fallback (for example the inline-code colour, or a dim bracket form) and why.
 - Alignment: 3-character right-aligned field (`L` plus number fits `L  1` ... `L999`), kept stable across the reply.
