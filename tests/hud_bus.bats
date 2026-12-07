@@ -110,3 +110,33 @@ FAKE
   run cell "$fake"
   [ "$output" = null ]
 }
+
+@test "hostile info output: a name, label or time with a trailing newline is rejected" {
+  fake="$BATS_TEST_TMPDIR/plug2"; mkdir -p "$fake/_bus"
+  cat > "$fake/_bus/bus.sh" <<'FAKE'
+#!/bin/sh
+case "$1" in
+  status) printf '%s' '{"unread":1,"from":"home\n"}' ;;
+  info) printf '%s' '{"name":"work","label":"x\n","profile":"p\n","owner":"me","others":[{"name":"home\n","seen":"2026-12-07T09:00:00Z\n"},{"name":"home","seen":"2026-12-07T09:00:00Z\n"}]}' ;;
+esac
+FAKE
+  run cell "$fake"
+  [ "$(jq -c '[.label, .profile, .from]' <<<"$output")" = '["work","",""]' ]
+  [ "$(jq -c .others <<<"$output")" = '[{"name":"home","seen":""}]' ]
+  printf '#!/bin/sh\ncase "$1" in info) printf %%s %s ;; esac\n' "'{\"name\":\"work\\n\"}'" > "$fake/_bus/bus.sh"
+  run cell "$fake"
+  [ "$output" = null ]
+}
+
+@test "cell: the cache is keyed by session id, and a future-dated or corrupt cache header is a miss" {
+  export CCXP_HUD_CACHE_DIR="$BATS_TEST_TMPDIR/cache"
+  run bash -c "export CLAUDE_CONFIG_DIR='$P/prof-work'; source '$BUSH'; hud-bus-json '$REPO_ROOT' 1 s1"
+  [ "$(jq -r .owner <<<"$output")" = live ]      # the registered session is pid:N, not s1
+  CCXP_BUS_SESSION=s2 as work deliver --register </dev/null
+  run bash -c "export CLAUDE_CONFIG_DIR='$P/prof-work'; source '$BUSH'; hud-bus-json '$REPO_ROOT' 1 s2"
+  [ "$(jq -r .owner <<<"$output")" = me ]        # a new session id does not read s1's cache
+  for f in "$CCXP_HUD_CACHE_DIR"/bus-info-*; do printf '9999999999\n{"name":"stale"}\n' > "$f"; done
+  run cell; [ "$(jq -r .name <<<"$output")" = work ]
+  for f in "$CCXP_HUD_CACHE_DIR"/bus-info-*; do printf 'junk\n{"name":"stale"}\n' > "$f"; done
+  run cell; [ "$(jq -r .name <<<"$output")" = work ]
+}

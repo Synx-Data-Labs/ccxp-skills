@@ -7,7 +7,7 @@
 #   deliver [--register] [--event E]  hook: print unread notes as hook JSON (silent when none / unconfigured)
 #   watch                             async hook: wait for a note, print it on stderr, exit 2 (wakes the session)
 #   status [--json]                   one line "bus N · sender" when notes are unread, else nothing (lock-free)
-#   info [--json]                     read-only profile summary: setup, name, owner, name clash, sent/received counts, other agents (counts only, never note text)
+#   info [--json]                     read-only profile summary (always JSON): setup, name, owner, name clash, sent/received counts, other agents (counts only, never note text)
 #   read [--thread ID]                history (inbox + archives) for this agent, wrapped like a delivery
 #   prune [--days N]                  delete archives older than N days (default retention_days, else 14)
 # Exit: 0 ok / nothing to do, 2 usage, 3 unknown recipient or not configured, 4 mailbox full, 5 unsafe bus, 6 lock timeout.
@@ -181,7 +181,7 @@ function bus_session_pid() {
 }
 
 # 8 hex digits of the cksum of the full profile path (never printed by info): tells two profiles with one base name apart.
-function bus_profile_id() { [[ -n "${CCXP_PROFILE_DIR:-}" ]] && printf '%s' "$CCXP_PROFILE_DIR" | cksum | awk '{printf "%08x", $1}'; return 0; }
+function bus_profile_id() { local c; [[ -n "${CCXP_PROFILE_DIR:-}" ]] || return 0; c="$(printf '%s' "$CCXP_PROFILE_DIR" | cksum)"; printf '%08x' "${c%% *}"; return 0; }
 
 # A name is live when its registered session pid is alive or its watcher is.
 function bus_entry_alive() {
@@ -599,7 +599,7 @@ function bus_cmd_info() {
   sid="${CCXP_BUS_SESSION:-}"; pfid="$(bus_profile_id)"
   epf="$(jq -r '.profile_id // empty' <<<"$ent")"
   alive=0; bus_entry_alive "$root" "$me" && alive=1
-  clash=null; [[ -n "$epf" ]] && { [[ "$epf" == "$pfid" ]] && clash=false || clash=true; }
+  clash=null; [[ -n "$epf" && -n "$pfid" ]] && { [[ "$epf" == "$pfid" ]] && clash=false || clash=true; }
   if [[ "$alive" == 0 ]]; then owner=none
   elif [[ "$clash" == true ]]; then owner=other
   elif [[ -z "$sid" ]]; then owner=unknown
