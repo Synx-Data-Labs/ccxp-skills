@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261207-340210, T20261207-874095]
 owner: Shine
 type: bug
 description: bus init refuses a name another profile's bus config already uses, so two profiles cannot both register as work
+claimed_by: cc1-50ac6891:14cd0157ee09d8f8
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261207-241271: `bus init` refuses a name another profile's config already uses (home/work mix-ups, part c)
