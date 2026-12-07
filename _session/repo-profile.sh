@@ -19,18 +19,24 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 expand() {
   local v="$1"
+  v="${v%%[[:space:]]#*}"                       # trailing comment
+  v="${v%"${v##*[![:space:]]}"}"                 # trailing blanks
+  v="${v%$'\r'}"
   v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"
   case "$v" in "~"|"~/"*) v="$HOME${v#\~}" ;; esac
   v="${v//\$\{HOME\}/$HOME}"; v="${v//\$HOME/$HOME}"
-  case "$v" in *'$'*|"") return 1 ;; esac
+  case "$v" in /*) ;; *) return 1 ;; esac        # must be absolute
+  case "$v" in *'$'*) return 1 ;; esac
   printf '%s' "${v%/}"
 }
 
 map="${CCXP_REPO_PROFILE_MAP:-${CCXP_PROFILE_DIR:+$CCXP_PROFILE_DIR/ccxp-repo-profiles.tsv}}"
 if [ -n "$map" ] && [ -r "$map" ]; then
-  while IFS=$'\t' read -r repo dir _; do
+  while IFS=$'\t' read -r repo dir _ || [ -n "$repo" ]; do
+    repo="${repo%$'\r'}"
     case "$repo" in ''|'#'*) continue ;; esac
-    if [ "$repo" = "$name" ] || [ "${repo##*/}" = "${name##*/}" ]; then
+    # full names must match; a bare name on either side matches the other side's last component
+    if [ "$repo" = "$name" ] || { { [ "${repo#*/}" = "$repo" ] || [ "${name#*/}" = "$name" ]; } && [ "${repo##*/}" = "${name##*/}" ]; }; then
       dir=$(expand "$dir") && { printf '%s\n' "$dir"; exit 0; }
     fi
   done < "$map"

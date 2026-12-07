@@ -1776,3 +1776,27 @@ lp_setup() {
   run bash "$RESOLVER" nothing-here; [ "$status" -eq 1 ]; [ -z "$output" ]
   run bash "$RESOLVER"; [ "$status" -eq 2 ]
 }
+
+@test "repo-profile.sh: map without trailing newline, CRLF, owner mismatch, .envrc comment/quotes/\$HOME, relative value" {
+  lp_setup
+  printf 'last-repo\t%s' "$O" > "$CCXP_REPO_PROFILE_MAP"                      # no trailing newline
+  run bash "$RESOLVER" last-repo; [ "$status" -eq 0 ]; [ "$output" = "$O" ]
+  printf 'crlf-repo\t%s\r\n' "$O" > "$CCXP_REPO_PROFILE_MAP"
+  run bash "$RESOLVER" crlf-repo; [ "$output" = "$O" ]
+  printf 'z/work\t%s\n' "$O" > "$CCXP_REPO_PROFILE_MAP"
+  run bash "$RESOLVER" acme/work; [ "$status" -eq 1 ]                          # different owner: no match
+  run bash "$RESOLVER" work; [ "$status" -eq 0 ]                               # bare name matches
+  printf 'rel\trelative/dir\n' > "$CCXP_REPO_PROFILE_MAP"
+  run bash "$RESOLVER" rel; [ "$status" -eq 1 ]                                # not absolute
+  mkdir -p "$BATS_TEST_TMPDIR/ws2/r1/.git" "$BATS_TEST_TMPDIR/ws2/r1/dev/TODO"
+  printf 'export CLAUDE_CONFIG_DIR="$HOME/.p" # work profile\n' > "$BATS_TEST_TMPDIR/ws2/r1/.envrc"
+  bash "$REPO_ROOT/_repos/repos.sh" scan "$BATS_TEST_TMPDIR/ws2" --depth 2 >/dev/null
+  run env HOME="$BATS_TEST_TMPDIR/hh" bash "$RESOLVER" r1; [ "$status" -eq 0 ]; [ "$output" = "$BATS_TEST_TMPDIR/hh/.p" ]
+}
+
+@test "lint-profile: a map entry pointing at a directory that does not exist is skipped" {
+  lp_setup
+  printf 'ghost\t%s/nope\n' "$BATS_TEST_TMPDIR" > "$CCXP_REPO_PROFILE_MAP"
+  bash "$LEDGER" decision add "x" --scope repo:ghost >/dev/null
+  run bash "$LEDGER" lint-profile; [ "$status" -eq 0 ]; [ -z "$output" ]
+}
