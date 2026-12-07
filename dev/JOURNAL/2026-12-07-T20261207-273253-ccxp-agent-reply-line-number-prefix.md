@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Done
 estimation: 1
 owner: Shine
 source: owner request in this conversation, 2026-12-07 (decision d216 in the work profile)
 related: T20261202-792890
 type: feature
 description: ccxp-agent replies carry an L<n> line-number prefix so the owner can cite a line when replying
+claimed_by:
+claimed_role:
 ---
 
 # T20261207-273253: ccxp-agent replies carry an L<n> line-number prefix
@@ -50,3 +52,34 @@ description: ccxp-agent replies carry an L<n> line-number prefix so the owner ca
 - Docs and persona plus, if the design picks it, a `ledger.sh reply` flag or mode and its BATS tests; a persona change ships through the usual refresh (`agent-pairing/persona-refresh.md`).
 - Not in scope: Slack transport, HUD changes, renumbering old refs.
 - The MAJOR/MINOR/PATCH call is made at release time per `dev/guidelines.md`; a new optional reply behavior is MINOR-level unless it breaks an existing `reply` consumer.
+
+## Third owner update (quoted, 2026-12-07)
+
+> "counter stored in the ledger. If restart happened, and session lost its context, then line number will also restarted. we fall back to the threads persisted. The LINE number only relative in interactive session to find related context."
+
+Format settled: inline code, right-aligned 3 digits, one counter across replies, wraps 999 to 1.
+
+## Fourth owner update (quoted, 2026-12-07)
+
+> "well, the line number seems like got some trouble when dealing with bullet lists? please fix those in the ccxp-agent."
+
+Rule adopted: every rendered line carries its own number; no nested bullet lists under a numbered line; each list item becomes its own numbered line; tables and code blocks are avoided in numbered replies, or each row gets a number.
+
+## Design
+
+- Decision (this task's own, d85): the dispatcher numbers, once. Prose lines use prefixes from `line-counter.sh reserve <n>`; the `ledger.sh reply` tail is piped through `line-counter.sh number`, which flattens bullets, drops table separators and fence lines and numbers each remaining line. See `agent-pairing/line-numbers.md`.
+- The counter is `ccxp-line-counter` beside the ledger (mode 600, lock dir), not a ledger.sh ref counter: `ledger.sh` internals belong to another job. Deviation from "stored in the ledger" is the file location only; it survives restarts like the ledger.
+- Resolution: the text behind a number is the conversation; after a context loss the dispatcher falls back to threads and asks one line (owner decision above).
+- Colour: inline code only; markdown has no dim style, so no ANSI. The rendered colour still needs a look in a real session (unverified here, no TTY).
+- Alternatives rejected: a rolling text log of 999 lines (the owner said the number is only relative to the interactive session); numbering inside `ledger.sh reply` (a second numbering owner, ledger internals).
+
+## Done criteria
+
+- Format, wrap and one counter: `tests/line_counter.bats` "reserve prints...", "wraps 999 to 1".
+- Bullets, tables, fences, `file://` lines: `tests/line_counter.bats` "number: ..." tests (the fourth owner update).
+- Persona rule: `tests/agent_pairing.bats` "Style has the reply line-number rule".
+
+## Closed (2026-12-07)
+
+- Shipped with T20261207-340210 (job 1827). Unverified: the colour in a live terminal and the dispatcher actually following the rule; both appear at the owner's next session after the persona refresh and a restart.
+- Skills invoked: land, address-pr.

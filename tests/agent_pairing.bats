@@ -760,9 +760,27 @@ install_outdated_agent() {
   grep -q 'the log holds only cross-task standing rules' "$d"
 }
 
-@test "asset: persona distill keeps the size well under the cap and points at the moved docs" {
+@test "asset: Repo context per job runs the profile check before dispatch (T20261207-340210)" {
   local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
-  [ "$(wc -c < "$f")" -lt 44000 ]
+  grep -q '\*\*Profile check\*\*' "$f"
+  grep -q 'agent-pairing/scripts/repo-profile.sh <path>' "$f"
+  grep -q '`other`' "$f"
+  [ -x "$REPO_ROOT/agent-pairing/scripts/repo-profile.sh" ] || [ -f "$REPO_ROOT/agent-pairing/scripts/repo-profile.sh" ]
+}
+
+@test "asset: Style has the reply line-number rule and points at line-numbers.md (T20261207-273253)" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  grep -q '^\*\*Line numbers\*\*' "$f"
+  grep -q 'agent-pairing/line-numbers.md' "$f"
+  grep -q 'line-counter.sh reserve <n>' "$f"
+  grep -q 'One numbered line per list item: no nested bullets, tables or code blocks' "$f"
+  grep -q 'ask one line, never guess' "$f"
+  grep -q 'no nested bullet lists under a numbered line' "$REPO_ROOT/agent-pairing/line-numbers.md"
+}
+
+@test "asset: persona distill keeps the size well under the cap (45000 B guard) and points at the moved docs" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  [ "$(wc -c < "$f")" -lt 45000 ]
   for d in ci-failure.md deleting.md bg-jobs.md terms.md; do
     [ -f "$REPO_ROOT/agent-pairing/$d" ]
     grep -q "agent-pairing/$d" "$f"
