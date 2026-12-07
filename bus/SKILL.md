@@ -65,7 +65,7 @@ bash <skills-root>/_bus/bus.sh init --name <agent> [--label "<free text>"]
 ```
 
 - `status` prints `bus <n> · <sender>` when notes are unread, nothing otherwise.
-- `init` writes `<profile>/ccxp-bus/config.json`; without it every bus hook stays silent. Names are lowercase `a-z0-9-`, 32 characters at most, never an email or account name. Run it only when the user asks.
+- `init` writes `<profile>/ccxp-bus/config.json`; without it every bus hook stays silent. Names are lowercase `a-z0-9-`, 32 characters at most, never an email or account name. `init` exits 7 and names the profile dir when another profile's config already uses the name (then pick another name; do not edit the other profile). Run it only when the user asks.
 - One live session per profile: a second session on the same profile has its bus off and says so.
 
 ## Important Notes

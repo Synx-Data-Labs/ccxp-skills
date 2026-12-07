@@ -4,7 +4,7 @@ Same-machine mailbox so Claude Code sessions on different profiles (`CLAUDE_CONF
 
 | Command | Called by | Does |
 |---|---|---|
-| `init --name N [--label L]` | the owner, once per profile | writes `<profile>/ccxp-bus/config.json`; the bus is inert without it |
+| `init --name N [--label L]` | the owner, once per profile | writes `<profile>/ccxp-bus/config.json`; the bus is inert without it; exits 7 when another profile's config (`~/.claude`, `~/.claude-*`, or `CCXP_BUS_PROFILE_DIRS`) already uses the name |
 | `send --to A [--reply-to ID] TEXT` | Claude (the `bus` skill) | appends one note to A's inbox; prints `queued <id>; A last seen ...` |
 | `deliver [--register]` | `SessionStart`, `UserPromptSubmit` hooks | prints unread notes as hook JSON (`systemMessage` + wrapped `additionalContext`) |
 | `watch` | async hook | waits for a note, prints it on stderr, exits 2 (wakes the idle session) |
@@ -13,7 +13,7 @@ Same-machine mailbox so Claude Code sessions on different profiles (`CLAUDE_CONF
 | `read [--thread ID]` | Claude or the owner | history from inbox and archives, wrapped like a delivery |
 | `prune [--days N]` | `deliver`, once a day | deletes archives older than the retention (default 14 days) |
 
-- **Exit codes**: 0 ok or nothing to do, 2 usage, 3 unknown recipient or not configured, 4 mailbox full, 5 unsafe bus, 6 lock timeout. Hook commands never fail loudly.
+- **Exit codes**: 0 ok or nothing to do, 2 usage, 3 unknown recipient or not configured, 4 mailbox full, 5 unsafe bus, 6 lock timeout, 7 init name already used by another profile. Hook commands never fail loudly.
 - **Config** (`<profile>/ccxp-bus/config.json`): `name` (a-z0-9-, 32 chars; else the profile folder's base name), optional `label`, `retention_days`, `allow_from` (list of agent names; absent allows every registered agent).
 - **Layout** under `~/.ccxp/bus/` (`0700`, files `0600`): `agents.json`, `inbox/`, `cursor/`, `lock/`, `watch/`, `archive/`, `bad/`.
 - **Delivery**: at least once, deduped by `id` (the last 200 delivered ids sit in the cursor). The cursor is saved with the new ids first, then the offset after the output, so a crash in between repeats nothing.
