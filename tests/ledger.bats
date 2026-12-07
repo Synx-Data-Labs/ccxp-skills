@@ -1627,4 +1627,6 @@ cx_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   cp "$P/big.json" "$P/ccxp-decisions.json"
   bash "$LEDGER" decision add "trigger" >/dev/null
   [ "$(jq -r '.decisions[0].context' "$P/ccxp-decisions-archive.json")" = '${CLAUDE_CONFIG_DIR}/c.md' ]
+  run bash "$LEDGER" decision show d50
+  [[ "$output" == *"(archived)"* && "$output" == *"context: $P/c.md"* ]]
 }

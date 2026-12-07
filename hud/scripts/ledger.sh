@@ -899,7 +899,7 @@ ledger-decision() {
         decisions-read | jq -c --arg r "$r" '.decisions[] | select(.ref == $r)' | decisions-entry-text
       elif f=$(decisions-archive-file) && jq -e --arg r "$r" '.decisions[]? | select(.ref == $r)' "$f" >/dev/null 2>&1; then
         echo "(archived)"
-        jq -c --arg r "$r" '.decisions[] | select(.ref == $r)' "$f" | decisions-entry-text
+        jq -c --arg r "$r" --arg P "${CCXP_PROFILE_DIR:-}" "${LEDGER_JQ_PATHS}"'.decisions[] | select(.ref == $r) | .context |= xp' "$f" | decisions-entry-text
       else
         echo "ledger: no decision $r" >&2; return 1
       fi ;;
