@@ -243,9 +243,38 @@ export function parseHelper(stdout: string): HelperData | null {
   const bs = r.bus
   let bus: Bus | null = null
   if (typeof bs === 'object' && bs !== null && !Array.isArray(bs)) {
-    // Untrusted: a positive whole count and a plain agent name (a-z, 0-9, dash); nothing else is ever drawn.
+    // Untrusted: whole counts, plain agent names (a-z, 0-9, dash), an owner word and ISO times; nothing else is ever drawn.
     const o = bs as Record<string, unknown>
-    if (typeof o.unread === 'number' && Number.isFinite(o.unread) && o.unread >= 1) bus = { unread: Math.min(Math.floor(o.unread), 999), from: typeof o.from === 'string' && /^[a-z0-9-]{1,32}$/.test(o.from) ? o.from : '' }
+    const NAME = /^[a-z0-9-]{1,32}$/
+    const whole = (v: unknown, max: number): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), max) : 0)
+    const unread = whole(o.unread, 999)
+    const from = typeof o.from === 'string' && NAME.test(o.from) ? o.from : ''
+    if (typeof o.name === 'string' && NAME.test(o.name)) {
+      const owners = ['me', 'other', 'live', 'none', 'unknown'] as const
+      const owner = owners.find((w) => w === o.owner) ?? 'unknown'
+      const others = Array.isArray(o.others)
+        ? o.others.flatMap((x: unknown) => {
+            const e = x as Record<string, unknown> | null
+            if (typeof e !== 'object' || e === null || typeof e.name !== 'string' || !NAME.test(e.name)) return []
+            const seen = typeof e.seen === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:]{8}Z$/.test(e.seen) ? Date.parse(e.seen) / 1000 : 0
+            return [{ name: e.name, seen: Number.isFinite(seen) ? seen : 0 }]
+          }).slice(0, 8)
+        : []
+      bus = {
+        unread,
+        from,
+        name: o.name,
+        label: typeof o.label === 'string' && /^[A-Za-z0-9 ._-]{1,40}$/.test(o.label) ? o.label : o.name,
+        profile: typeof o.profile === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(o.profile) ? o.profile : '',
+        owner,
+        clash: o.clash === true ? true : o.clash === false ? false : null,
+        sent: whole(o.sent, 999999),
+        received: whole(o.received, 999999),
+        window_days: whole(o.window_days, 3650) || 14,
+        truncated: o.truncated === true,
+        others,
+      }
+    } else if (typeof o.unread === 'number' && Number.isFinite(o.unread) && o.unread >= 1) bus = { unread: Math.min(Math.floor(o.unread), 999), from }
   }
   const bh = r.behind
   let behind: Behind | null = null
@@ -975,13 +1004,44 @@ export function issuesVariants(i: Issues, full = false): Variants {
 }
 
 /**
- * The cross-account bus cell: notes from another Claude Code session wait for this profile. `bus 2 · home` (warning colour:
- * someone is waiting), narrowing to `bus 2`. Nothing when nothing is unread or the bus is off. `full` (details) is the long form only.
+ * The cross-account bus cell. Set up (the helper sends a `name`): `bus work · ↑3 ↓5` = this session is agent `work`, 3 notes sent
+ * and 5 received in the retention window (`~` after the arrow when the count may be low); with unread notes (warning colour)
+ * `bus work · 2 from home · ↑3 ↓5`, then the older narrow forms `bus 2 · home`, `bus 2`; another profile registered under the
+ * same name (warning colour, the counts mix two profiles so they are left out) `bus work · name shared`, then `bus work ⚠`.
+ * An older helper (no `name`): only the unread forms, as before. `full` (details) is one long row.
  */
-export function busVariants(b: Bus, full = false): Variants {
-  const long: Seg[] = [{ text: b.from ? `bus ${b.unread} · ${b.from}` : `bus ${b.unread}`, color: 'warning' }]
-  if (full) return [[{ text: `bus ${b.unread} unread note${b.unread === 1 ? '' : 's'}${b.from ? ` · newest from ${b.from}` : ''}`, color: 'warning' }]]
-  return [long, [{ text: `bus ${b.unread}`, color: 'warning' }]]
+export function busVariants(b: Bus, full = false, nowMs: number = Date.now()): Variants {
+  const unreadWord = `${b.unread} unread note${b.unread === 1 ? '' : 's'}`
+  if (b.name === undefined) {
+    if (full) return [[{ text: `bus ${unreadWord}${b.from ? ` · newest from ${b.from}` : ''}`, color: 'warning' }]]
+    return [[{ text: b.from ? `bus ${b.unread} · ${b.from}` : `bus ${b.unread}`, color: 'warning' }], [{ text: `bus ${b.unread}`, color: 'warning' }]]
+  }
+  const name = b.name
+  const clash = b.clash === true
+  const tilde = b.truncated ? '~' : ''
+  const counts = clash ? '' : ` · ↑${tilde}${b.sent ?? 0} ↓${tilde}${b.received ?? 0}`
+  if (full) {
+    const parts: string[] = [b.label && b.label !== name ? `bus ${name} (${b.label})` : `bus ${name}`]
+    parts.push(b.owner === 'me' ? 'live receiver' : b.owner === 'other' ? 'another profile holds this name' : b.owner === 'live' ? 'a registered session is live (id differs)' : b.owner === 'none' ? 'no live session' : 'session id unknown')
+    if (!clash) parts.push(`sent ${b.sent ?? 0} · received ${b.received ?? 0}${b.unread ? `, ${b.unread} unread${b.from ? ` from ${b.from}` : ''}` : ''}, last ${b.window_days ?? 14} days${b.truncated ? ' (may be low)' : ''}`)
+    else if (b.unread) parts.push(`${unreadWord}${b.from ? ` from ${b.from}` : ''}`)
+    if (clash) parts.push(`name "${name}" is also used by another profile: send --to ${name} is ambiguous`)
+    const others = (b.others ?? []).map((o) => (o.seen > 0 ? `${o.name} seen ${formatAge(o.seen, nowMs)}` : o.name))
+    if (others.length) parts.push(`others: ${others.join(', ')}`)
+    return [[{ text: parts.join(' · '), color: clash || b.unread ? 'warning' : undefined }]]
+  }
+  if (clash) {
+    const long = b.unread ? `bus ${name} · name shared · ${b.unread} unread` : `bus ${name} · name shared`
+    return [[{ text: long, color: 'warning' }], [{ text: `bus ${name} · name shared`, color: 'warning' }], [{ text: `bus ${name} ⚠`, color: 'warning' }]]
+  }
+  if (b.unread) {
+    return [
+      [{ text: `bus ${name} · ${b.unread}${b.from ? ` from ${b.from}` : ' unread'}${counts}`, color: 'warning' }],
+      [{ text: b.from ? `bus ${b.unread} · ${b.from}` : `bus ${b.unread}`, color: 'warning' }],
+      [{ text: `bus ${b.unread}`, color: 'warning' }],
+    ]
+  }
+  return [[{ text: `bus ${name}${counts}` }], [{ text: `bus ${name}` }]]
 }
 
 /** Band order per mode; `fields` in the config only switches members of the mode on or off. */
@@ -1242,7 +1302,7 @@ function isApJob(j: { flags?: string }): boolean {
 /**
  * `/hud details`: the band expanded into labeled SECTIONS, one row each (a long row wraps onto an indented line, nothing is
  * truncated or abbreviated; the one-row band keeps the short forms). A section with nothing to say is left out. Order:
- *   SESSION  context left, subscription limit left with its reset time, unread bus notes, last prompt (stamp and age)
+ *   SESSION  context left, subscription limit left with its reset time, the bus (name, counts, unread), last prompt (stamp and age)
  *   CLONE    repo, branch, dirty mark, claimed task (and `stale`)
  *   BUILD    CI (first; a red CI is drawn highlighted), nightly: 7-day strip and the last 30 days' green and red counts
  *   SUPPORT  the customer-issue stats (opt-in)
@@ -1277,7 +1337,7 @@ export function detailRows(snap: Snapshot, cfg: HudConfig, columns: number, nowM
   const at = h?.last_input_at
   section('SESSION', [
     ...usage,
-    h?.bus ? full(one('bus', ...busVariants(h.bus, true))) : null,
+    h?.bus ? full(one('bus', ...busVariants(h.bus, true, nowMs))) : null,
     at ? [{ text: `you ${formatStamp(at, nowMs)}`, dim: true }, ...ageSegs(at, nowMs)] : null,
   ])
 

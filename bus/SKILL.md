@@ -13,7 +13,7 @@ The bus is a same-machine mailbox between Claude Code sessions that run under di
 - `send <agent> <text>`: leave a note for the session of another profile
 - `reply <note-id> <text>`: answer a delivered note (keeps the thread)
 - `read [thread-id]`: history of notes to and from this profile, or one thread
-- `status`: unread count for this profile
+- `status`: unread count for this profile (`_bus/bus.sh info` adds setup, session name, sent and received counts: it is what the HUD bus cell shows)
 - `init <name>`: turn the bus on for this profile (the owner does this once)
 - No argument: `status`, then offer `read` when notes are unread
 

@@ -32,7 +32,7 @@
 #    "nightly": null | {"red","green"?,"strip"},   # SynxDB nightly: red and green days in the last 30 UTC days + last-7-days strip (+ - .), cached 30 min (hud-nightly.sh)
 #    "issues": null | {"open","undelivered","hwm"?: {"d180","d30","d7"}},   # opt-in customer-issue stats (stdin `issues` {repo,gh_config_dir?}); cached 15 min, detached refresh (hud-issues.sh)
 #    "trend": null | {"rows":[{"key","label","short","full"}]},   # weekly trend one-liners for queue / support / AP (hud-trend.sh): Monday-aligned UTC weeks, stock + flow + sparkline; answered from a cache (default 10 min), detached refresh, no network on a render; null when off (stdin `show_trend` false) or nothing is known
-#    "bus": null | {"unread","from"},   # unread cross-account bus notes (count, newest sender); local files only (hud-bus.sh, _bus/bus.sh status --json); null when off or nothing unread
+#    "bus": null | {"setup","name","label","profile","owner","clash","unread","from","sent","received","window_days","truncated","others"},   # cross-account bus: setup, this session's agent name, who holds the name, counts of notes sent and received in the retention window, unread (live), other agents; local files only, counts and names (hud-bus.sh, _bus/bus.sh info --json); null when off or not set up for this profile
 #    "behind": null | {"behind","ahead","base"},   # commits the branch is behind / ahead of its upstream ("base":"upstream") or origin's default branch ("origin"); null when 0/0, detached, or no reference (hud-behind.sh)
 #    "plugin": null | {"installed","latest","url"?},   # ccxp-skills version; latest = highest known release, null when unknown (hud-version.sh)
 #    "last_input_at": 0}        # epoch secs of this session's last prompt (0 = unknown)
@@ -139,7 +139,7 @@ hud-data() {
 
   local bus show_bus
   show_bus=$(printf '%s' "$input" | jq -r 'if .show_bus == false then 0 else 1 end' 2>/dev/null) || show_bus=1
-  bus=$(hud-bus-json "$(cd "$_HD_DIR/../.." && pwd)" "$show_bus" 2>/dev/null) || bus="null"
+  bus=$(hud-bus-json "$(cd "$_HD_DIR/../.." && pwd)" "$show_bus" "$session_id" 2>/dev/null) || bus="null"
   [ -n "$bus" ] || bus="null"
 
   local plugin

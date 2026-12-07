@@ -88,7 +88,7 @@ The one CI the HUD shows: the newest run of the configured workflow (normally th
 
 ## bus | notes
 
-Unread notes from another Claude Code session (another account or profile) on this machine: `bus 2 · home` (yellow) = 2 unread, newest from agent `home`. Narrow: `bus 2`. Nothing shows while nothing is unread, or when no bus is set up for this profile. Source: local files only (`_bus/bus.sh status --json`: the inbox size against your saved read position). Read them with `/bus`. Switch: `bus`.
+The cross-account bus (notes between Claude Code sessions on other accounts or profiles on this machine), always visible once it is set up. `bus work · ↑3 ↓5` = this session is agent `work`, 3 notes sent and 5 received in the last 14 days (`↑~3` = the count may be low). With unread notes (yellow): `bus work · 2 from home · ↑3 ↓5`, narrowing to `bus 2 · home`, then `bus 2`. `bus work · name shared` (yellow) = another profile is registered under the same name, so `send --to work` is ambiguous (counts are left out, they would mix both profiles). Nothing shows when no bus is set up for this profile (no config, or this profile never registered) or the bus folder is unsafe. `/hud details` (SESSION) adds the label, whether this session is the live receiver, and the other agents with when they were last seen. Counts only: note text is never read into the HUD. Source: local files only (`_bus/bus.sh info --json` and `status --json`). Read notes with `/bus`. Switch: `bus`.
 
 ## version | ver
 
@@ -115,7 +115,7 @@ Opt-in: how much of your Claude subscription's usage window is left, when it wou
 
 `/hud details` toggles an expanded view: one labeled row per section, spelling the cells out in full (never abbreviated). Run it again to collapse. It updates live like the band.
 
-- `SESSION` context left, subscription limit left with its reset time, unread bus notes, your last prompt time
+- `SESSION` context left, subscription limit left with its reset time, the bus (name, sent and received counts, unread), your last prompt time
 - `CLONE` the clone you work in: repo, branch, claimed task
 - `BUILD` CI (red when failing), nightly
 - `SUPPORT` customer issues (when configured)

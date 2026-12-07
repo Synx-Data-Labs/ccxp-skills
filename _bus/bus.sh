@@ -7,6 +7,7 @@
 #   deliver [--register] [--event E]  hook: print unread notes as hook JSON (silent when none / unconfigured)
 #   watch                             async hook: wait for a note, print it on stderr, exit 2 (wakes the session)
 #   status [--json]                   one line "bus N · sender" when notes are unread, else nothing (lock-free)
+#   info [--json]                     read-only profile summary: setup, name, owner, name clash, sent/received counts, other agents (counts only, never note text)
 #   read [--thread ID]                history (inbox + archives) for this agent, wrapped like a delivery
 #   prune [--days N]                  delete archives older than N days (default retention_days, else 14)
 # Exit: 0 ok / nothing to do, 2 usage, 3 unknown recipient or not configured, 4 mailbox full, 5 unsafe bus, 6 lock timeout.
@@ -179,6 +180,9 @@ function bus_session_pid() {
   printf '%s' "$PPID"
 }
 
+# 8 hex digits of the cksum of the full profile path (never printed by info): tells two profiles with one base name apart.
+function bus_profile_id() { [[ -n "${CCXP_PROFILE_DIR:-}" ]] && printf '%s' "$CCXP_PROFILE_DIR" | cksum | awk '{printf "%08x", $1}'; return 0; }
+
 # A name is live when its registered session pid is alive or its watcher is.
 function bus_entry_alive() {
   local root="$1" n="$2" pid wp
@@ -190,7 +194,7 @@ function bus_entry_alive() {
 
 # bus_claim <root> <name> <session> <pid> -> 0 = this session owns <name> (entry written), 1 = another live session does.
 function bus_claim() {
-  local root="$1" n="$2" sess="$3" pid="$4" lock="$1/lock/agents.lock" cur curpid tmp label
+  local root="$1" n="$2" sess="$3" pid="$4" lock="$1/lock/agents.lock" cur curpid tmp label pfid
   bus_init_tree "$root" || return 2
   lock_acquire "$lock" "${BUS_LOCK_MAX_AGE:-10}" 100 0.01 || return 2
   [[ -f "$root/agents.json" ]] || ( umask 077; printf '{}\n' > "$root/agents.json" )
@@ -201,9 +205,10 @@ function bus_claim() {
     lock_release "$lock"; return 1
   fi
   label="$(bus_cfg_get .label | jq -r '. // empty' 2>/dev/null)"; [[ -n "$label" ]] || label="$n"
+  pfid="$(bus_profile_id)"
   tmp="$(umask 077; mktemp "$root/lock/agents.XXXXXX")" || { lock_release "$lock"; return 2; }
-  if jq --arg n "$n" --arg s "$sess" --argjson p "${pid:-0}" --arg now "$(bus_iso)" --arg l "$label" \
-      '.[$n] = ((.[$n] // {registered_at: $now}) + {label: $l, last_seen: $now, pid: $p, session: $s})' \
+  if jq --arg n "$n" --arg s "$sess" --argjson p "${pid:-0}" --arg now "$(bus_iso)" --arg l "$label" --arg pf "$pfid" \
+      '.[$n] = ((.[$n] // {registered_at: $now}) + {label: $l, last_seen: $now, pid: $p, session: $s} + (if $pf != "" then {profile_id: $pf} else {} end))' \
       "$root/agents.json" > "$tmp" 2>/dev/null; then
     chmod 600 "$tmp"; mv -f "$tmp" "$root/agents.json"
   else rm -f "$tmp"; fi
@@ -552,6 +557,66 @@ function bus_cmd_status() {
   echo "bus $n · $from"
 }
 
+# info [--json]: what the HUD bus cell shows. Read-only and lock-free (after bus_unsafe's one-time fs.ok stamp). Silent exit 0
+# when the bus is not set up for this profile (no config, no registry entry), unsafe, or jq is missing. Counts and metadata
+# only: the note text is parsed but never selected into the output.
+BUS_INFO_FILES=${BUS_INFO_FILES:-20}  # archives read at most
+function bus_cmd_info() {
+  local files root me inbox ent st unread from days since cutoff cap f date arch="" trunc=0 na counts sid owner clash alive pfid epf label prof others
+  bus_configured || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  me="$(bus_name)" || return 0; root="$(bus_root)"; inbox="$root/inbox/$me.jsonl"
+  [[ -f "$root/agents.json" ]] || return 0
+  bus_unsafe "$root" "$me" >/dev/null || return 0
+  ent="$(jq -c --arg n "$me" '.[$n] // empty' "$root/agents.json" 2>/dev/null)"
+  [[ -n "$ent" ]] || return 0
+  st="$(bus_cmd_status --json 2>/dev/null)"
+  unread="$(jq -r '.unread // 0' <<<"${st:-null}" 2>/dev/null)"; [[ "$unread" =~ ^[0-9]+$ ]] || unread=0
+  from="$(jq -r '.from // ""' <<<"${st:-null}" 2>/dev/null)"
+  days="$(bus_retention)"; since=$(( $(bus_now) - days * 86400 ))
+  cutoff="$(d_fmt "$since" %Y%m%d)"; cap="${BUS_INFO_MAX_BYTES:-1572864}"
+  # files: every inbox, then the newest archives inside the window; regular files only (a FIFO would block the HUD)
+  na=0
+  for f in "$root"/archive/*.jsonl; do
+    [[ -f "$f" && ! -L "$f" ]] || continue
+    [[ "${f##*/}" =~ -([0-9]{8})(-[0-9]+)?\.jsonl$ ]] || continue
+    date="${BASH_REMATCH[1]}"
+    [[ "$date" -ge "$cutoff" ]] && { arch+="$date $f"$'\n'; na=$((na + 1)); }
+  done
+  [[ "$na" -le "$BUS_INFO_FILES" ]] || trunc=1
+  arch="$(printf '%s' "$arch" | sort -r | cut -d' ' -f2- | head -n "$BUS_INFO_FILES")"
+  files=()
+  for f in "$root"/inbox/*.jsonl; do [[ -f "$f" && ! -L "$f" ]] && files+=("$f"); done
+  while IFS= read -r f; do [[ -n "$f" ]] && files+=("$f"); done <<<"$arch"
+  [[ "${#files[@]}" -gt 0 ]] || return 0
+  [[ -z "$(find "${files[@]}" -maxdepth 0 -size +"${cap}"c 2>/dev/null)" ]] || trunc=1
+  counts="$(for f in "${files[@]}"; do tail -c "$cap" "$f" 2>/dev/null; printf '\n'; done | jq -R -s -c --arg me "$me" --argjson since "$since" '
+      split("\n") | map(try fromjson catch null)
+      | map(select(type == "object" and (.id | type) == "string" and (.time | type) == "string"))
+      | unique_by(.id) | map(select(((.time | try fromdateiso8601 catch 0)) >= $since))
+      | {sent: (map(select(.from == $me)) | length), received: (map(select(.to == $me)) | length)}' 2>/dev/null)"
+  [[ -n "$counts" ]] || counts='{"sent":0,"received":0}'
+  sid="${CCXP_BUS_SESSION:-}"; pfid="$(bus_profile_id)"
+  epf="$(jq -r '.profile_id // empty' <<<"$ent")"
+  alive=0; bus_entry_alive "$root" "$me" && alive=1
+  clash=null; [[ -n "$epf" ]] && { [[ "$epf" == "$pfid" ]] && clash=false || clash=true; }
+  if [[ "$alive" == 0 ]]; then owner=none
+  elif [[ "$clash" == true ]]; then owner=other
+  elif [[ -z "$sid" ]]; then owner=unknown
+  elif [[ "$(jq -r '.session // empty' <<<"$ent")" == "$sid" ]]; then owner=me
+  else owner=live; fi
+  label="$(jq -r '.label // empty' <<<"$ent")"
+  prof="${CCXP_PROFILE_DIR##*/}"
+  others="$(jq -c --arg n "$me" 'to_entries | map(select(.key != $n and (.key | test("^[a-z0-9-]{1,32}$"))))
+    | sort_by(.value.last_seen // "") | reverse | .[:8] | map({name: .key, seen: ((.value.last_seen // "") | if test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$") then . else "" end)})' "$root/agents.json" 2>/dev/null)"
+  [[ -n "$others" ]] || others='[]'
+  jq -cn --arg name "$me" --arg label "$label" --arg prof "$prof" --arg owner "$owner" --argjson clash "$clash" \
+    --argjson unread "$unread" --arg from "$from" --argjson counts "$counts" --argjson days "$days" --argjson trunc "$trunc" --argjson others "$others" '
+    {setup: true, name: $name, label: (if ($label | test("^[A-Za-z0-9 ._-]{1,40}$")) then $label else $name end),
+     profile: (if ($prof | test("^[A-Za-z0-9._-]{1,64}$")) then $prof else "" end), owner: $owner, clash: $clash,
+     unread: $unread, from: $from, sent: $counts.sent, received: $counts.received, window_days: $days, truncated: ($trunc == 1), others: $others}'
+}
+
 function bus_cmd_read() {
   local thread="" root me
   while [[ $# -gt 0 ]]; do
@@ -607,6 +672,7 @@ function bus_main() {
     deliver) bus_cmd_deliver "$@" 2>/dev/null; return 0 ;;
     watch) bus_cmd_watch "$@"; [[ $? -eq 2 ]] && return 2; return 0 ;;
     status) bus_cmd_status "$@" 2>/dev/null; return 0 ;;
+    info) bus_cmd_info "$@" 2>/dev/null; return 0 ;;
     read) bus_cmd_read "$@" ;;
     prune) bus_cmd_prune "$@" ;;
     *) bus_usage ;;
