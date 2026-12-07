@@ -1734,3 +1734,45 @@ mv_setup() {
   [ "$status" -eq 2 ]
   [ "$(bash "$LEDGER" decision list --json | jq 'length')" = "1" ]
 }
+
+# ---- lint-profile + _session/repo-profile.sh (T20261207-874095) ----
+
+lp_setup() {
+  P="$BATS_TEST_TMPDIR/home"; O="$BATS_TEST_TMPDIR/work"; mkdir -p "$P" "$O"
+  export CLAUDE_CONFIG_DIR="$P" CCXP_PROFILE_DIR="$P" CCXP_LEDGER_FILE="$P/ccxp-ledger.json"
+  RESOLVER="$REPO_ROOT/_session/repo-profile.sh"
+  export CCXP_REPO_PROFILE_MAP="$BATS_TEST_TMPDIR/map.tsv"
+  printf '# repo\tprofile\nmine-repo\t%s\nacme/work-repo\t%s/\n' "$P" "$O" > "$CCXP_REPO_PROFILE_MAP"
+}
+
+@test "lint-profile: flags a decision scoped to a repo of the other profile, names move as the repair" {
+  lp_setup
+  bash "$LEDGER" decision add "work only" --scope repo:work-repo >/dev/null
+  run bash "$LEDGER" lint-profile
+  [ "$status" -eq 0 ]
+  RO=$(cd -P "$O" && pwd); RP=$(cd -P "$P" && pwd)   # the lint prints physical paths
+  [ "$output" = "d1: scope repo:work-repo belongs to profile $RO (this one: $RP); repair: ledger.sh move d1 --to-ledger $RO/ccxp-ledger.json" ]
+}
+
+@test "lint-profile: a matching repo, a global scope, an unknown repo and a retired decision print nothing" {
+  lp_setup
+  bash "$LEDGER" decision add "mine" --scope repo:mine-repo >/dev/null
+  bash "$LEDGER" decision add "global" >/dev/null
+  bash "$LEDGER" decision add "unknown" --scope repo:no-such-repo >/dev/null
+  bash "$LEDGER" decision add "retired" --scope repo:work-repo >/dev/null
+  bash "$LEDGER" decision retire d4 gone >/dev/null
+  run bash "$LEDGER" lint-profile
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
+@test "repo-profile.sh: map file first, then the nearest .envrc CLAUDE_CONFIG_DIR of the repo root; unresolvable exits 1" {
+  lp_setup
+  run bash "$RESOLVER" acme/work-repo; [ "$status" -eq 0 ]; [ "$output" = "$O" ]
+  # .envrc route: a registered repo under a parent .envrc that sets the dir
+  mkdir -p "$BATS_TEST_TMPDIR/ws/envrepo/.git" "$BATS_TEST_TMPDIR/ws/envrepo/dev/TODO"
+  printf 'source_up_if_exists\nexport CLAUDE_CONFIG_DIR="%s"\n' "$O" > "$BATS_TEST_TMPDIR/ws/.envrc"
+  bash "$REPO_ROOT/_repos/repos.sh" scan "$BATS_TEST_TMPDIR/ws" --depth 2 >/dev/null
+  run bash "$RESOLVER" envrepo; [ "$status" -eq 0 ]; [ "$output" = "$O" ]
+  run bash "$RESOLVER" nothing-here; [ "$status" -eq 1 ]; [ -z "$output" ]
+  run bash "$RESOLVER"; [ "$status" -eq 2 ]
+}
