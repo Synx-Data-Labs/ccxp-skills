@@ -350,9 +350,9 @@ function bus_name_clash() {
   local n="$1" own d other par cands=() extra=() IFS_SAVE="$IFS"
   own="$(cd "${CCXP_PROFILE_DIR:-/nonexistent}" 2>/dev/null && pwd -P)" || own=""
   par="${CCXP_PROFILE_DIR%/*}"
-  for d in "${HOME:-}"/.claude "${HOME:-}"/.claude-* "$par"/.claude "$par"/.claude-*; do cands+=("$d"); done
+  for d in "${HOME:-}"/.claude "${HOME:-}"/.claude-* "$par"/.claude "$par"/.claude-*; do cands+=("$d"); done # profile-dir-ok: scanning OTHER profiles
   IFS=: read -r -a extra <<<"${CCXP_BUS_PROFILE_DIRS:-}"; IFS="$IFS_SAVE"
-  for d in ${extra[@]+"${extra[@]}"}; do [[ -n "$d" ]] && cands+=("$d"); done
+  for d in ${extra[@]+"${extra[@]}"}; do [[ -n "$d" ]] && cands+=("$d"); done # profile-dir-ok: scanning OTHER profiles
   for d in "${cands[@]}"; do
     [[ -f "$d/ccxp-bus/config.json" ]] || continue
     [[ "$(cd "$d" 2>/dev/null && pwd -P)" == "$own" ]] && continue
