@@ -13,7 +13,7 @@ description: ccxp-agent replies carry an L<n> line-number prefix so the owner ca
 ## Problem
 
 - **Type**: feature
-- Owner words: "for ccxp-agent response, I'd like to have a LINE number prefix, so that I can quicky provide context when I reply." (decision d216, superseded by the update below; the new ref is printed by `ledger.sh`).
+- Owner words: "for ccxp-agent response, I'd like to have a LINE number prefix, so that I can quicky provide context when I reply." (decision d216, refined by the updates below).
 - Today the owner can only cite a thread slug, a task id or an old ref (`agent-pairing/threads.md`, "Routing owner answers"); there is no handle for "this line of the reply", so a short answer about one line needs a retyped quote.
 - Done looks like: every ccxp-agent reply line carries an `L<n>` number from one running counter (see the second owner update), and an owner message citing `L<n>` is resolved by the dispatcher to the most recent line with that number.
 - Dedup check: `dev/TODO` and `dev/JOURNAL` hold no line-numbering task; the nearest is T20261202-792890 (thread handles, Done), which this extends and must not break.
@@ -25,10 +25,10 @@ description: ccxp-agent replies carry an L<n> line-number prefix so the owner ca
 
 > "for the line number, i need it in a different color, orange, or gray (e.g. not disturbing my reading), and also keep it aligned, e.g. leave a 3 digits line number and right aligned"
 
-- The dispatcher currently renders the prefix as inline code with the number right-aligned in 3 characters (number 1 as two leading spaces then 1, number 12 as one space then 12); the Claude Code terminal shows inline code in its own code colour.
+- Interim behaviour reported for the owner's live session (nothing in this repo implements it yet): the dispatcher renders the prefix as inline code with the number right-aligned in 3 characters (number 1 as two leading spaces then 1, number 12 as one space then 12); the Claude Code terminal shows inline code in its own code colour.
 - The design must confirm which colour is actually rendered (check in a real session, not from docs).
 - The design must settle whether a truly gray or dim style is possible in Claude Code markdown (inline code, emphasis, ANSI escapes in pasted `ledger.sh` output); if not, state the fallback (for example the inline-code colour, or a dim bracket form) and why.
-- Alignment: 3-character right-aligned field (`L` plus number fits `L  1` ... `L999`), kept stable across the reply.
+- Alignment: 3-character right-aligned field (`L` plus number fits `L  1` ... `L999`), kept stable across all replies.
 
 ## Second owner update (quoted, 2026-12-07)
 
