@@ -1781,6 +1781,7 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
       "repo view"*) printf 'O/R' ;;
       "api /repos/O/R/contents/dev/JOURNAL"*) printf '2026-12-01-T20261207-165038-x.md\n2026-12-01-T1-y.md\n' ;;
       "pr view 834 --json files"*) printf '%s\n' "$AMEND_PATHS" ;;
+      "pr view 834 --json changedFiles"*) printf '%s' "${AMEND_TOTAL:-$(printf '%s\n' "$AMEND_PATHS" | grep -c .)}" ;;
       *) return 1 ;;
     esac
   }
@@ -1805,5 +1806,11 @@ _amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separ
 @test "pr-owner: journal listing or file list fails -> unknown (fail closed)" {
   _amend_stubs 'dev/JOURNAL/2026-12-01-T20261207-165038-x.md'
   _session_gh() { case "$*" in "repo view"*) printf 'O/R' ;; *) return 1 ;; esac; }
+  [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
+
+@test "pr-owner: file list shorter than changedFiles (capped) -> unknown (fail closed)" {
+  _amend_stubs 'dev/JOURNAL/2026-12-01-T20261207-165038-x.md'
+  AMEND_TOTAL=150
   [ "$(_tc_pr_owner 834)" = "unknown" ]
 }

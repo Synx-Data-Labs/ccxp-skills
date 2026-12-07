@@ -10,6 +10,8 @@ setup() {
   : > "$GATE_LOG"; : > "$GH_LOG"
   printf '#!/usr/bin/env bash\necho "gate $*" >> "$GATE_LOG"\nexit "${GATE_RC:-0}"\n' > "$BATS_TEST_TMPDIR/gate.sh"
   printf '#!/usr/bin/env bash\necho "gh $*" >> "$GH_LOG"\nexit "${GH_RC:-0}"\n' > "$BATS_TEST_TMPDIR/gh.sh"
+  printf '#!/usr/bin/env bash\necho "support $*" >> "$GATE_LOG"\nexit "${SUPPORT_RC:-0}"\n' > "$BATS_TEST_TMPDIR/support.sh"
+  export SUPPORT_GATE_SH="$BATS_TEST_TMPDIR/support.sh"
   export PRE_MERGE_CHECK_SH="$BATS_TEST_TMPDIR/gate.sh" GH_SH="$BATS_TEST_TMPDIR/gh.sh"
 }
 
@@ -30,6 +32,12 @@ setup() {
   [ "$status" -eq 30 ]
   [ ! -s "$GH_LOG" ]
   GATE_RC=1 run bash "$MERGE" 7 --auto
+  [ "$status" -eq 30 ]
+  [ ! -s "$GH_LOG" ]
+}
+
+@test "support gate fails: exit 30, no merge" {
+  SUPPORT_RC=1 run bash "$MERGE" 7
   [ "$status" -eq 30 ]
   [ ! -s "$GH_LOG" ]
 }
