@@ -53,6 +53,7 @@ Owner's standing rule: "if you detect the CI failure, ... immediately started in
 
 - **Detection** (you only see CI while active: at the start of each user turn and each autopilot wake; no background watcher exists): ONE read-only `gh run list --status failure --limit 20 --json databaseId,workflowName,event,headBranch,createdAt,url` per repo in scope; keep default-branch, `schedule` and tag-release runs, ignore PR-branch runs.
 - **Action**: per new failure (run id in no open task, context file or ledger title), one background job at once: `/rca <run>`, `/new-task`, `/top`, `/drive` to completion; reply with one line.
+- **One path**: a failed run that has an alert in #slack-automation-alerts gets the `labrun-rca` job of "Slack alerts check" instead of a bare `/rca` job; no alert keeps this job.
 - **Limits**: at most N such jobs per turn, N from `bash <plugin-dir>/agent-pairing/scripts/ci-job-cap.sh` (default 6); never re-dispatch the same run id; the job must not publish, promote, tag or release.
 
 ## Slack alerts check
