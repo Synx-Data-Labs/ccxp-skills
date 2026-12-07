@@ -93,7 +93,7 @@ scheduled: 2026-12-07
 ## Test plan
 
 - [ ] `tests/bus.bats`: `info --json` fields for a fresh profile, after sends both ways, after a delivery (unread drops, received stays), archives inside and outside the window, `retention_days` override; not configured and unsafe bus print nothing.
-- [ ] `tests/bus.bats`: name clash (two profile folders both named `work`: one registers, the other asks) gives `clash: true` and `owner: other`; a second session in the SAME profile gives `owner: live`, `clash: false`.
+- [ ] `tests/bus.bats`: name clash (two profile folders in different parents, both named `work`: one registers, the other asks; the refused claim writes nothing, `info` compares the holder's recorded `profile_id` with its own) gives `clash: true` and `owner: other`; a second session in the SAME profile gives `owner: live`, `clash: false`.
 - [ ] `tests/bus.bats`: planted sentinel text never appears in `info` output; after one warm-up call (`bus_unsafe` stamps `fs.ok` once, `_bus/bus.sh:139`) `info` writes no file and takes no lock (file listing before and after).
 - [ ] `tests/hud_bus.bats`: helper passes the object through, drops hostile values (bad name, negative or huge counts, bad owner), `null` when off, old plugin copy, not set up.
 - [ ] `hud/pure.test.ts` and `tests/hud_model_refs.bats`: `busVariants` idle, unread (old narrow forms intact), other, clash, details row; `parseHelper` hostile input.
