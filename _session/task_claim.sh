@@ -989,14 +989,18 @@ _tc_pr_is_journal_amendment() {
   # Nothing is left to claim, so the caller answers "untracked". Fail closed:
   # any API failure, an empty file list, or one path outside the journal dir
   # returns 1 (the caller keeps `unknown`, so a code PR on a closed task still defers).
-  local pr="$1" id="$2" repo jd names paths p
+  local pr="$1" id="$2" repo jd names paths p total
   repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
   [ -n "$repo" ] || return 1
-  jd="$(_tc_journal_dir)"
+  jd="$(_tc_journal_dir)"   # repo-relative (TASK_CLAIM_DIR must be too, like the TODO lookup)
   names="$(_session_gh api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
   printf '%s\n' "$names" | grep -qE -- "-${id}(-.*)?\.md$" || return 1
+  # `--json files` may be capped (100): require the listed count to equal changedFiles,
+  # else a long journal-only prefix could hide a code file (fail closed).
   paths="$(_session_gh pr view "$pr" --json files --jq '.files[].path' 2>/dev/null)" || return 1
   [ -n "$paths" ] || return 1
+  total="$(_session_gh pr view "$pr" --json changedFiles --jq '.changedFiles' 2>/dev/null)" || return 1
+  [ "$total" = "$(printf '%s\n' "$paths" | grep -c .)" ] || return 1
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     case "$p" in "$jd"/*) ;; *) return 1 ;; esac
