@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261207-340210, T20261207-241271]
 owner: Shine
 type: feature
 description: A lint (ledger.sh check) flags ledger rows, threads and decisions whose repo belongs to the other Claude profile
+claimed_by:
+claimed_role:
 ---
 
 # T20261207-874095: Lint ledger rows, threads and decisions whose repo belongs to the other profile (home/work mix-ups, part b)
@@ -23,3 +25,17 @@ description: A lint (ledger.sh check) flags ledger rows, threads and decisions w
   - `ledger.sh lint-profile` prints one line per mismatching row with its ref;
   - rows with no recorded repo or an unresolvable profile are skipped silently;
   - `tests/ledger.bats` covers the subcommand: a mismatch, a match and an unresolvable repo.
+
+## Closed (2026-12-07)
+
+- Shipped in the T20261207-874095 PR on ccxp-skills: `ledger.sh lint-profile` plus the shared resolver `_session/repo-profile.sh` (map file, then the repo's `.envrc` `CLAUDE_CONFIG_DIR`).
+- Done criteria: one line per mismatch with its ref and the `move` repair; unresolvable or unscoped entries skipped silently; mismatch, match and unresolvable covered by the `lint-profile` tests in `tests/ledger.bats`.
+- Scope limit (external/unverified): the ledger records a repo only on decisions (`--scope repo:<name>`); running, Next and Parked rows and threads have no repo field, so they cannot be flagged until one is recorded. The resolver of T20261207-340210 does not exist in this repo, so this resolver is the shared one for it to adopt. File a follow-up when rows start recording a repo.
+- The claim for this task landed in the same PR as the implementation.
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no, tests written alongside the change
+- Verification (`superpowers:verification-before-completion`): yes, full tests/ledger.bats before the PR
+- Systematic debugging (`superpowers:systematic-debugging`): no
+- Receiving code review (`superpowers:receiving-code-review`): see PR

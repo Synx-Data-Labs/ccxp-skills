@@ -25,6 +25,7 @@
 #   ledger.sh next done <ref>     close it (n3, N3 or 3; legacy i3/a2 refs work too); kept in "done" (last 20)
 #   ledger.sh next set <ref> [--text <t>] [--context <abs-path>]   edit an open item
 #   ledger.sh set-counter <n|s|k> <value>   set a ref counter exactly (to initialise it)
+#   ledger.sh lint-profile        warn (exit 0) about active decisions whose --scope repo:<name> belongs to the other Claude profile; names `move` as the repair
 #   ledger.sh move <n<k>|d<n>|thread> --to-ledger <path>   copy a Next item, decision or thread into another profile's ledger (new ref
 #                                 there, own counters), then close the source with a pointer; target first, a failure leaves the source open
 #   ledger.sh context set <d<n>|n<k>|i<k>|a<k>|r<n>|k<n>> <abs path>   repoint the stored context of a decision (live file only),
@@ -1168,6 +1169,28 @@ ledger-move() {
   printf '%s -> %s: %s\n' "$ref" "$to" "$newref"
 }
 
+# ---- lint-profile: warn about entries whose repo belongs to the other Claude profile (T20261207-874095) ----
+# ledger.sh lint-profile: one line per mismatch, "<ref>: scope repo:<name> belongs to profile <dir> (this one: <dir>); repair: ledger.sh move ...".
+# Checked: active decisions with `--scope repo:<name>`. Running, Next and Parked rows and threads record no repo, so there is
+# nothing to compare for them yet. The repo -> profile mapping is _session/repo-profile.sh (shared resolver); an entry with no
+# repo scope, or whose repo does not resolve to a profile, is skipped silently. Warn only: always exits 0.
+ledger-lint-profile() {
+  local resolver; resolver="$(dirname "${BASH_SOURCE[0]}")/../../_session/repo-profile.sh"
+  [[ -r "$resolver" && -n "${CCXP_PROFILE_DIR:-}" ]] || return 0
+  local me; me=$(cd -P "$CCXP_PROFILE_DIR" 2>/dev/null && pwd) || me="${CCXP_PROFILE_DIR%/}"
+  local ref scope repo owner rown
+  while IFS=$'\t' read -r ref scope; do
+    repo="${scope#repo:}"
+    owner=$(bash "$resolver" "$repo" 2>/dev/null) || continue
+    [[ -n "$owner" ]] || continue
+    rown=$(cd -P "$owner" 2>/dev/null && pwd) || rown="${owner%/}"
+    [[ "$rown" != "$me" ]] || continue
+    printf '%s: scope repo:%s belongs to profile %s (this one: %s); repair: ledger.sh move %s --to-ledger %s/ccxp-ledger.json\n' \
+      "$ref" "$repo" "$rown" "$me" "$ref" "$rown"
+  done < <(decisions-read | jq -r '.decisions[] | select(.status == "active" and (.scope | startswith("repo:"))) | [.ref, .scope] | @tsv')
+  return 0
+}
+
 ledger() {
   local cmd="${1:-show}"; shift || true
   case "$cmd" in
@@ -1301,6 +1324,7 @@ ledger() {
     thread) ledger-thread "$@" ;;
     decision) ledger-decision "$@" ;;
     move) ledger-move "$@" ;;
+    lint-profile) ledger-lint-profile ;;
     context) case "${1:-}" in
         set) shift; ledger-context-set "$@" ;;
         *) echo "usage: ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path>" >&2; return 2 ;;
@@ -1357,7 +1381,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> [--thread t] | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | lint-profile | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
   esac
 }
 

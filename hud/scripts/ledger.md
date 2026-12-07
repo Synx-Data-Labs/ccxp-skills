@@ -22,6 +22,7 @@ bash <plugin>/hud/scripts/ledger.sh check <replyfile|->                         
 bash <plugin>/hud/scripts/ledger.sh set-counter <n|s|k|d> <value>                # initialise a ref counter exactly (d = the decisions counter)
 bash <plugin>/hud/scripts/ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path> # repoint a stored context (Done rows, decisions too; see below)
 bash <plugin>/hud/scripts/ledger.sh move <n<k>|d<n>|thread> --to-ledger <path>   # copy into another profile's ledger, close the source (see "Move")
+bash <plugin>/hud/scripts/ledger.sh lint-profile                       # warn: decisions scoped to a repo of the other profile (see "Lint profile")
 bash <plugin>/hud/scripts/ledger.sh ctxname <file name>   # parse a context file name into n= r= t= slug= (see "Context file naming")
 ```
 
@@ -186,3 +187,9 @@ ledger.sh authz set <key> yes|no [--quote "<owner words>"] [--note "<text>"]   #
 The target is written first (by running this script against it, so its own counters and locks apply); the source is closed second. If the target write fails (unreadable or newer-schema file, existing slug, unwritable directory), the source stays open and unchanged and the exit status is 1. Exit 2: bad usage or `<path>` is this ledger. Context paths are copied as the absolute paths the source reads; a path under the target's profile dir is stored in the target in the `${CLAUDE_CONFIG_DIR}/` form.
 
 Not carried over: a Next item's `--thread` membership, a thread's job and decision links, its open question's `question_ref` (the question text is kept, re-dated to the move) and its aliases. A target that shares this ledger's decisions file (same directory) is refused for `d<n>` (exit 2). If closing the source fails after the target was written, the target copy stays: delete it there before retrying, or a retry duplicates a Next item or decision (and a thread is refused as already there).
+
+## Lint profile
+
+`ledger.sh lint-profile` prints one line per active decision whose `--scope repo:<name>` belongs to a different Claude profile than the running one, naming `ledger.sh move <ref> --to-ledger <that profile>/ccxp-ledger.json` as the repair. It warns only (exit 0). A decision with no repo scope, or whose repo has no resolvable profile, is skipped silently. Running, Next and Parked rows and threads record no repo today, so they are not checked.
+
+The repo-to-profile mapping is the shared resolver `_session/repo-profile.sh <repo name>` (prints the profile dir, exit 1 when unresolvable): first the map file `${CCXP_REPO_PROFILE_MAP:-<profile dir>/ccxp-repo-profiles.tsv}` (`<repo>` TAB `<profile dir>` lines), then the nearest `.envrc` from the repo root (via `_repos/repos.sh resolve`) that sets `CLAUDE_CONFIG_DIR`. It never runs the `.envrc`.
