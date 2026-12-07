@@ -21,6 +21,7 @@ bash <plugin>/hud/scripts/ledger.sh reply [--tldr "<t>"]                        
 bash <plugin>/hud/scripts/ledger.sh check <replyfile|->                           # draft reply vs ledger: MISSING / EXTRA / NO-CONTEXT refs, exit 1
 bash <plugin>/hud/scripts/ledger.sh set-counter <n|s|k|d> <value>                # initialise a ref counter exactly (d = the decisions counter)
 bash <plugin>/hud/scripts/ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path> # repoint a stored context (Done rows, decisions too; see below)
+bash <plugin>/hud/scripts/ledger.sh move <n<k>|d<n>|thread> --to-ledger <path>   # copy into another profile's ledger, close the source (see "Move")
 bash <plugin>/hud/scripts/ledger.sh ctxname <file name>   # parse a context file name into n= r= t= slug= (see "Context file naming")
 ```
 
@@ -173,3 +174,13 @@ ledger.sh authz set <key> yes|no [--quote "<owner words>"] [--note "<text>"]   #
 
 - Known keys (all default `no`): `customer_visible_posts`, `tagging`, `pushing_artifacts`, `github_issues_update_close`, `gitlab_issues_update_close`, `delete_data`, `secret_handling`, `spend_money`, `third_party_messages`, `admin_or_bypass`, `install_software_outside_repo`, `owner_accounts_credentials`, `unlisted_other`. Any other `lower_snake_case` key may be added.
 - Once the file exists, `reply`/`render` print an `Authorization:` section after Parked and `ccxp-ledger.md` gets an `## Authorization` section (one `key: yes|no` line per key).
+
+## Move
+
+`ledger.sh move <ref> --to-ledger <path>` moves one entry into another profile's ledger (`<path>` is that ledger's JSON file). `<ref>` is:
+
+- `n<k>`, an open Next item: the target gets it under its own next `n<j>` (own counter); here the row moves to Done with the text `moved to <path> as n<j>: <text>`, so the old ref still resolves (`context set n<k>` and `show` find the Done row).
+- `d<n>`, an active decision: the target's decisions file (the sibling `ccxp-decisions.json` of `<path>`, never this process's `CCXP_DECISIONS_FILE`) gets it under its own next `d<m>` with text, quote, scope, context, source and enforced-by; here it is retired with the reason `moved to <path> as d<m>`.
+- a thread slug (or an alias of one, such as an old `n<k>`/`k<n>`): the target gets a thread with the same slug, title, state, question, briefing and task/PR links (jobs and decision links stay behind); here the thread is closed, its title ends `[moved to <path>]`, and its aliases keep resolving to it. A slug the target already has is refused.
+
+The target is written first (by running this script against it, so its own counters and locks apply); the source is closed second. If the target write fails (unreadable or newer-schema file, existing slug, unwritable directory), the source stays open and unchanged and the exit status is 1. Exit 2: bad usage or `<path>` is this ledger. Context paths are copied as the absolute paths the source reads; a path under the target's profile dir is stored in the target in the `${CLAUDE_CONFIG_DIR}/` form.

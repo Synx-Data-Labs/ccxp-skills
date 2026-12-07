@@ -25,6 +25,8 @@
 #   ledger.sh next done <ref>     close it (n3, N3 or 3; legacy i3/a2 refs work too); kept in "done" (last 20)
 #   ledger.sh next set <ref> [--text <t>] [--context <abs-path>]   edit an open item
 #   ledger.sh set-counter <n|s|k> <value>   set a ref counter exactly (to initialise it)
+#   ledger.sh move <n<k>|d<n>|thread> --to-ledger <path>   copy a Next item, decision or thread into another profile's ledger (new ref
+#                                 there, own counters), then close the source with a pointer; target first, a failure leaves the source open
 #   ledger.sh context set <d<n>|n<k>|i<k>|a<k>|r<n>|k<n>> <abs path>   repoint the stored context of a decision (live file only),
 #                                 a Next or Done row (every match), a running job or a parked item; prints "<id>: <path>".
 #                                 The path must exist (regular file, no symlink, no . .. // parts, at most 500 chars) inside the context dir
@@ -1086,6 +1088,81 @@ ledger-context-set() {
   printf '%s: %s\n' "$id" "$p"
 }
 
+# ---- move: copy a thread, Next item or decision into another ledger, then close the source entry with a pointer ----
+# ledger.sh move <ref> --to-ledger <path>. <ref> = n<k> (open Next item), d<n> (active decision) or a thread slug/alias.
+# The target is written FIRST, by running this script against it (CCXP_LEDGER_FILE=<path>, its own counters, locks and sibling
+# decisions file); the source is closed SECOND, so any failure on the target leaves the source open and unchanged.
+# Closed source: Next -> Done row "moved to <path> as <ref>: <text>"; decision -> retired, reason names the new ref;
+# thread -> state closed, title ends "[moved to <path>]" (its aliases keep resolving to it).
+ledger-move() {
+  local usage="usage: ledger.sh move <n<k>|d<n>|thread slug> --to-ledger <path>"
+  local ref="" to="" self="${BASH_SOURCE[0]}"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --to-ledger) [[ $# -ge 2 && -n "$2" ]] || { echo "$usage" >&2; return 2; }; to="$2"; shift 2 ;;
+      *) [[ -z "$ref" ]] || { echo "$usage" >&2; return 2; }; ref="$1"; shift ;;
+    esac
+  done
+  [[ -n "$ref" && -n "$to" ]] || { echo "$usage" >&2; return 2; }
+  [[ "$to" == /* ]] || to="$(pwd)/$to"
+  [[ "$to" != *[[:cntrl:]]* ]] || { echo "ledger: --to-ledger path has control characters" >&2; return 2; }
+  local src; src=$(ledger-file)
+  [[ "$to" != "$src" ]] || { echo "ledger: --to-ledger is this ledger: $to" >&2; return 2; }
+  [[ -e "$to" && -e "$src" && "$to" -ef "$src" ]] && { echo "ledger: --to-ledger is this ledger: $to" >&2; return 2; }
+  # the target ledger runs as its own profile: its own ledger, decisions and profile dir
+  local -a tgt=(env -u CCXP_DECISIONS_FILE "CCXP_LEDGER_FILE=$to" "CCXP_PROFILE_DIR=$(dirname "$to")" bash "$self")
+  local low newref row
+  low=$(printf '%s' "$ref" | tr 'A-Z' 'a-z')
+  row=""
+  if [[ "$low" =~ ^n[0-9]{1,9}$ ]]; then
+    low="n$((10#${low:1}))"
+    row=$(ledger-read | jq -c --arg r "$low" '.next[] | select(.ref == $r)')   # empty: an alias of a thread, or unknown
+  fi
+  if [[ -n "$row" ]]; then
+    newref=$("${tgt[@]}" next add "$(jq -r .text <<<"$row")" --context "$(jq -r .context <<<"$row")" 2>/dev/null) \
+      || { echo "ledger: could not write $to; $low stays open" >&2; return 1; }
+    ledger-update '(.next | map(select(.ref == $r))) as $hit
+      | .next |= map(select(.ref != $r))
+      | .done = ((.done + ($hit | map({ref, text: $t, context, closed_at: $now}))) | .[-20:])
+      | .threads |= map(if .question_ref == $r then .question = "" | .question_ref = "" | .question_at = ""
+                          | .state = (if .state == "waiting-on-you" then "open" else .state end) else . end)' \
+      --arg r "$low" --arg t "$(ledger-text "moved to $to as $newref: $(jq -r .text <<<"$row")")" \
+      || { echo "ledger: copied to $to as $newref but could not close $low here" >&2; return 1; }
+  elif [[ "$low" =~ ^d[0-9]{1,9}$ ]]; then
+    low=$(decisions-id "$low") || return 2
+    [[ "$(decisions-status "$low")" == active ]] || { echo "ledger: $low is not an active decision" >&2; return 1; }
+    row=$(decisions-read | jq -c --arg r "$low" '.decisions[] | select(.ref == $r)')
+    local -a dargs=(decision add "$(jq -r .text <<<"$row")" --scope "$(jq -r .scope <<<"$row")")
+    [[ "$(jq -r .quote <<<"$row")" == "" ]] || dargs+=(--quote "$(jq -r .quote <<<"$row")")
+    [[ "$(jq -r .context <<<"$row")" == "" ]] || dargs+=(--context "$(jq -r .context <<<"$row")")
+    [[ "$(jq -r .source <<<"$row")" == "" ]] || dargs+=(--source "$(jq -r .source <<<"$row")")
+    [[ "$(jq -r .enforced_by <<<"$row")" == "" ]] || dargs+=(--enforced-by "$(jq -r .enforced_by <<<"$row")")
+    newref=$("${tgt[@]}" "${dargs[@]}" 2>/dev/null | tail -1) && [[ "$newref" =~ ^d[0-9]+$ ]] \
+      || { echo "ledger: could not write the decision to $to; $low stays active" >&2; return 1; }
+    ledger decision retire "$low" "moved to $to as $newref" >/dev/null \
+      || { echo "ledger: copied to $to as $newref but could not retire $low here" >&2; return 1; }
+  else
+    local th; th=$(thread-resolve "$ref") || { echo "ledger: unknown ref or thread: $ref" >&2; return 1; }
+    row=$(ledger-read | jq -c --arg s "$th" '.threads[] | select(.slug == $s)')
+    local -a targs=(thread add "$th" --title "$(jq -r .title <<<"$row")" --state "$(jq -r .state <<<"$row")")
+    [[ "$(jq -r .question <<<"$row")" == "" ]] || targs+=(--question "$(jq -r .question <<<"$row")")
+    [[ "$(jq -r .briefing <<<"$row")" == "" ]] || targs+=(--context "$(jq -r .briefing <<<"$row")")
+    "${tgt[@]}" "${targs[@]}" >/dev/null 2>&1 \
+      || { echo "ledger: could not write thread $th to $to (already there?); it stays open here" >&2; return 1; }
+    local k v
+    for k in task pr; do
+      while IFS= read -r v; do
+        [[ -z "$v" ]] || "${tgt[@]}" thread link "$th" "$k" "$v" >/dev/null 2>&1 || true
+      done < <(jq -r --arg k "$k" '.links[($k + "s")][]?' <<<"$row")
+    done
+    newref="$th"
+    ledger-update '.threads |= map(if .slug == $s then .state = "closed" | .question = "" | .question_ref = "" | .question_at = ""
+        | .title = (.title + " [moved to " + $to + "]") | .updated_at = $now else . end)' --arg s "$th" --arg to "$to" \
+      || { echo "ledger: copied to $to but could not close thread $th here" >&2; return 1; }
+  fi
+  printf '%s -> %s: %s\n' "$ref" "$to" "$newref"
+}
+
 ledger() {
   local cmd="${1:-show}"; shift || true
   case "$cmd" in
@@ -1218,6 +1295,7 @@ ledger() {
       ledger-reply "$tldr" "$([[ "$nodec" == no ]] && echo no || echo yes)" ;;
     thread) ledger-thread "$@" ;;
     decision) ledger-decision "$@" ;;
+    move) ledger-move "$@" ;;
     context) case "${1:-}" in
         set) shift; ledger-context-set "$@" ;;
         *) echo "usage: ledger.sh context set <d<n>|n<k>|r<n>|k<n>> <abs path>" >&2; return 2 ;;
@@ -1274,7 +1352,7 @@ ledger() {
       else
         printf '{}\n'
       fi ;;
-    *) echo "usage: ledger.sh start <n> <title> [--thread t] | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
+    *) echo "usage: ledger.sh start <n> <title> [--thread t] | finish <n> | thread add|set|ask|answer|state|link|alias|merge|resolve|default|list|show|migrate | stats [--json] | reconcile --alive <list> | resumed <n> | set-started <n> HH:MM | park <k> | unpark <k> | next add|done|set | set-counter <n|s|k|d> <v> | ref next|bump | decision add|supersede|enforce|retire|list|show | context set <id> <abs path> | move <ref> --to-ledger <path> | authz list|show|set | render | reply [--tldr t] | check <file|-> | show [--brief]" >&2; return 2 ;;
   esac
 }
 

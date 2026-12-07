@@ -1646,3 +1646,83 @@ cx_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   run bash "$LEDGER" decision show d50
   [[ "$output" == *"(archived)"* && "$output" == *"context: $P/c.md"* ]]
 }
+
+# ---- move <ref> --to-ledger <path> (T20261207-248252) ----
+
+mv_setup() {
+  export CCXP_LEDGER_FILE="$BATS_TEST_TMPDIR/a/ledger.json"; TGT="$BATS_TEST_TMPDIR/b/ledger.json"
+  unset CCXP_DECISIONS_FILE
+  tled() { CCXP_LEDGER_FILE="$TGT" bash "$LEDGER" "$@"; }
+}
+
+@test "move: a Next item is copied with a new ref in the target; the source row becomes a Done row with a pointer" {
+  mv_setup
+  bash "$LEDGER" next add "first" --context /ctx/x.md >/dev/null
+  bash "$LEDGER" next add "ask the owner" --context /ctx/n2.md >/dev/null
+  tled next add "already there" --context /ctx/t.md >/dev/null
+  run bash "$LEDGER" move n2 --to-ledger "$TGT"
+  [ "$status" -eq 0 ]; [[ "$output" == "n2 -> $TGT: n2" ]]
+  [ "$(tled show | jq -c '.next | map({ref, text, context})')" = '[{"ref":"n1","text":"already there","context":"/ctx/t.md"},{"ref":"n2","text":"ask the owner","context":"/ctx/n2.md"}]' ]
+  [ "$(bash "$LEDGER" show | jq -c '.next | map(.ref)')" = '["n1"]' ]
+  # old ref still resolves (Done row) and says where it went
+  [[ "$(bash "$LEDGER" show | jq -r '.done[] | select(.ref == "n2") | .text')" == "moved to $TGT as n2: ask the owner" ]]
+  run bash "$LEDGER" context set n2 "$BATS_TEST_TMPDIR/none.md"
+  [[ "$output" != *"no Next or Done row"* ]]
+}
+
+@test "move: an active decision is copied to the target's decisions file; the source is retired naming the new ref" {
+  mv_setup
+  bash "$LEDGER" decision add "use relative paths" --quote "owner words" --scope global --context /ctx/d.md >/dev/null
+  CCXP_LEDGER_FILE="$TGT" bash "$LEDGER" decision add "target one" >/dev/null
+  run bash "$LEDGER" move d1 --to-ledger "$TGT"
+  [ "$status" -eq 0 ]; [[ "$output" == "d1 -> $TGT: d2" ]]
+  [ -f "$BATS_TEST_TMPDIR/b/ccxp-decisions.json" ]
+  [ "$(jq -c '.decisions[1] | {ref, text, quote, context, status}' "$BATS_TEST_TMPDIR/b/ccxp-decisions.json")" = '{"ref":"d2","text":"use relative paths","quote":"owner words","context":"/ctx/d.md","status":"active"}' ]
+  run bash "$LEDGER" decision show d1
+  [[ "$output" == *"retired"* && "$output" == *"moved to $TGT as d2"* ]]
+  # a retired decision cannot be moved again
+  run bash "$LEDGER" move d1 --to-ledger "$TGT"
+  [ "$status" -eq 1 ]
+}
+
+@test "move: a thread is copied by slug, links come along, the source is closed and its alias still resolves" {
+  mv_setup
+  bash "$LEDGER" thread add topic --title "Topic" --question "which way?" --context /ctx/b.md --task T20261207-248252 >/dev/null
+  bash "$LEDGER" thread alias n9 topic
+  run bash "$LEDGER" move n9 --to-ledger "$TGT"
+  [ "$status" -eq 0 ]
+  [ "$(tled show | jq -c '.threads[] | {slug, title, state, question, briefing, tasks: .links.tasks}')" = '{"slug":"topic","title":"Topic","state":"waiting-on-you","question":"which way?","briefing":"/ctx/b.md","tasks":["T20261207-248252"]}' ]
+  [ "$(bash "$LEDGER" show | jq -r '.threads[] | select(.slug == "topic") | .state')" = "closed" ]
+  [[ "$(bash "$LEDGER" show | jq -r '.threads[0].title')" == "Topic [moved to $TGT]" ]]
+  run bash "$LEDGER" thread show n9
+  [ "$status" -eq 0 ]; [[ "$output" == *"moved to $TGT"* ]]
+  # moving it again fails: the target already has the slug, the source stays as it was
+  run bash "$LEDGER" move topic --to-ledger "$TGT"
+  [ "$status" -eq 1 ]
+}
+
+@test "move: a failed target write leaves the source open and unchanged (all three kinds)" {
+  mv_setup
+  bash "$LEDGER" next add "stay" --context /ctx/x.md >/dev/null
+  bash "$LEDGER" decision add "stay too" >/dev/null
+  bash "$LEDGER" thread add keep --title "Keep" --context /ctx/k.md >/dev/null
+  mkdir -p "$BATS_TEST_TMPDIR/b"; echo '{"schema":9}' > "$TGT"; chmod 400 "$TGT"
+  mkdir -p "$BATS_TEST_TMPDIR/b/ccxp-decisions.json"   # a directory where the decisions file should be
+  before=$(bash "$LEDGER" show | jq -S -c 'del(.updated_at)')
+  for r in n1 d1 keep; do
+    run bash "$LEDGER" move "$r" --to-ledger "$TGT"
+    [ "$status" -eq 1 ]
+  done
+  [ "$(bash "$LEDGER" show | jq -S -c 'del(.updated_at)')" = "$before" ]
+  [ "$(bash "$LEDGER" decision list --json | jq -r '.[0].status')" = "active" ]
+}
+
+@test "move: bad usage, unknown refs and the same ledger are refused" {
+  mv_setup
+  run bash "$LEDGER" move n1; [ "$status" -eq 2 ]
+  run bash "$LEDGER" move --to-ledger "$TGT"; [ "$status" -eq 2 ]
+  run bash "$LEDGER" move n1 --to-ledger "$CCXP_LEDGER_FILE"; [ "$status" -eq 2 ]
+  run bash "$LEDGER" move n7 --to-ledger "$TGT"; [ "$status" -eq 1 ]
+  run bash "$LEDGER" move d7 --to-ledger "$TGT"; [ "$status" -eq 1 ]
+  run bash "$LEDGER" move nosuch --to-ledger "$TGT"; [ "$status" -eq 1 ]
+}
