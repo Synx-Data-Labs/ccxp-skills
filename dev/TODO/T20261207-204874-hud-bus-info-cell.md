@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Design
 estimation: 1
 type: feature
 source: owner request, 2026-12-07
@@ -55,7 +55,7 @@ scheduled: 2026-12-07
 - **Solution**: a new read-only `_bus/bus.sh info --json` subcommand (setup, name, owner, name clash, sent/received counts in a 14-day window, other agents) feeds a richer `bus` cell; today's unread wording stays as its narrow form.
 - **Counts only**: the HUD and `info` never output note text; a bats test plants a sentinel body and greps the output for it.
 
-## Problem
+## Problem evidence
 
 - The `bus` cell is `null` unless `status --json` finds unread notes: `hud/scripts/hud-bus.sh:17` (`[ "$n" -ge 1 ] || printf 'null'`), drawn by `busVariants` (`hud/model.ts:981`). Evidence: `tests/hud_bus.bats` ("read, none, off and a missing script give null") pins exactly that.
 - The owner cannot tell from the HUD whether the bus is set up for this profile, what this session is called, whether it is the live receiver, or whether anything was ever sent or received.
