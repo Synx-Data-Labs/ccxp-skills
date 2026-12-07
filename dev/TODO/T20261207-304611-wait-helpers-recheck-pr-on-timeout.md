@@ -1,9 +1,12 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner approval ("file it"), job 1836, 2026-12-07
 type: bug
 description: CI and merge waits stall silently; the wait helper must re-check the PR and exit with a distinct code per outcome
+claimed_by: cc1-50ac6891:861a18455a657190
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261207-304611: Wait helpers re-check the PR on timeout and exit with distinct outcome codes
