@@ -30,7 +30,7 @@ scheduled: 2026-12-07
 
 ## Closed (2026-12-07)
 
-- Shipped in the T20261207-101997 PR on ccxp-skills (see journal commit). `hud/scripts/ledger.sh` stores any context, prompt, thread-briefing or decision-context path under the profile dir as `${CLAUDE_CONFIG_DIR}/<rest>` and expands it on every read; paths outside the profile dir and old absolute rows are unchanged (no migration).
+- Shipped in ccxp-skills PR #819. `hud/scripts/ledger.sh` stores any context, prompt, thread-briefing or decision-context path under the profile dir as `${CLAUDE_CONFIG_DIR}/<rest>` and expands it on every read; paths outside the profile dir and old absolute rows are unchanged (no migration).
 - Done criteria: new rows survive a profile rename (`tests/ledger.bats` "paths under the profile dir are stored as ..."); old absolute rows still read (`tests/ledger.bats` "old absolute rows still read unchanged"); stored form documented in `hud/scripts/ledger.md` ("Stored form (d82)").
 - External/unverified: direct JSON readers other than `ledger.sh` (HUD, alerts-due) were not changed; they only read titles/ids and `ledger.md` says they must expand the marker themselves.
 

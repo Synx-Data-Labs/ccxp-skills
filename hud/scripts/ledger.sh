@@ -579,13 +579,16 @@ decisions-archive() {
   cutoff=$(date -u -d '90 days ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-90d +%Y-%m-%dT%H:%M:%SZ)
   moved=$(jq -c --arg c "$cutoff" '[.decisions[] | select(.status != "active" and .closed_at != "" and .closed_at < $c)]' <<<"$cur")
   [[ "$moved" != "[]" ]] || { printf '%s' "$cur"; return 0; }
+  # the archive file holds the stored (collapsed) form, like the main file
+  local movedstore
+  movedstore=$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "${LEDGER_JQ_PATHS}{decisions: .} | mp(cp) | .decisions" <<<"$moved") || movedstore="$moved"
   af=$(decisions-archive-file)
   if [[ -e "$af" ]] && ! jq -e 'type == "object" and ((.schema | numbers // 1) <= 1) and ((.decisions // []) | type) == "array" and all((.decisions // [])[]; type == "object")' "$af" >/dev/null 2>&1; then
     echo "ledger: $af is not a valid archive; skipping archiving (fix or move it aside)" >&2
     printf '%s' "$cur"; return 0
   fi
-  arch=$(jq -c --argjson m "$moved" 'if type == "object" then . else {} end | {schema: 1, decisions: ((.decisions // []) + $m)}' "$af" 2>/dev/null) \
-    || arch=$(jq -nc --argjson m "$moved" '{schema: 1, decisions: $m}')
+  arch=$(jq -c --argjson m "$movedstore" 'if type == "object" then . else {} end | {schema: 1, decisions: ((.decisions // []) + $m)}' "$af" 2>/dev/null) \
+    || arch=$(jq -nc --argjson m "$movedstore" '{schema: 1, decisions: $m}')
   decisions-write "$arch" "$af" || { printf '%s' "$cur"; return 0; }
   jq -c --argjson m "$moved" '.decisions |= map(select(.ref as $r | ($m | map(.ref) | index($r)) == null))' <<<"$cur"
 }
