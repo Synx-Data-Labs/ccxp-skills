@@ -19,7 +19,7 @@ description: ccxp-agent replies carry an L<n> line-number prefix so the owner ca
 - Dedup check: `dev/TODO` and `dev/JOURNAL` hold no line-numbering task; the nearest is T20261202-792890 (thread handles, Done), which this extends and must not break.
 - Facts for the design (verified at 9c9dc2b):
   - The persona is `agent-pairing/assets/ccxp-agent.md` (there is no `dispatcher.md`); its `## Style` section is at line 225, and the file is 48300 bytes against a 48500 cap (`tests/agent_pairing.bats`), so the rule must live in a doc under `agent-pairing/` with only a few persona lines.
-  - `ledger.sh reply` (`hud/scripts/ledger.sh:434`, `ledger-reply`) prints the reply tail, which the persona pastes verbatim; `render` goes through `ledger-render-text` (line 400).
+  - `ledger.sh reply` (`hud/scripts/ledger.sh:434`, `ledger-reply`) prints the reply tail, which the persona pastes verbatim; `render` goes through `ledger-render-text` (line 402).
 
 ## Questions the design must settle
 
