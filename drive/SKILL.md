@@ -454,7 +454,11 @@ Use the `/gcpr` skill workflow:
 
 Use `/address-pr <PR number>` — it handles CI, Copilot review, comment resolution, test plan verification, pipeline verification, and merge/notify per the tiered merge policy. Do not duplicate its logic here.
 
-If a pipeline or build is triggered for verification (5+ min wait), **wait in the background** (Bash with `run_in_background` or Monitor). Do NOT pick up an unrelated task — `/drive` drives one goal. If there's nothing actionable *on the current chain*, idle until the background signal arrives.
+If a pipeline or build is triggered for verification (5+ min wait), **wait in the background** (Bash with `run_in_background` or Monitor). Do NOT pick up an unrelated task — `/drive` drives one goal.
+
+- **A background signal is never the only wake-up.** A watcher can time out, exit or lose its notification, and nothing then wakes an idle agent. Never end a turn "waiting for a notification": before any turn ends, run `bash <skills-root>/address-pr/scripts/wait-pr.sh <pr>` (or `/address-pr`, which does) and act on its exit in the same turn (merge, fix, rebase, `NEEDS INPUT`).
+- Bound the total: set `WAIT_PR_DEADLINE` once (epoch seconds). When it passes with the PR still pending (`wait-pr.sh` exit `17`), stop with `NEEDS INPUT` / `STUCK` and the last outcome, never idle.
+- A DIRTY PR (exit `14`) is yours to rebase (`rebase-pr.sh`); only a conflict outside `dev/TODO/queue.md` is `NEEDS INPUT`.
 
 ### Phase 6: Encountering a blocker — recurse into it
 
@@ -673,7 +677,7 @@ Follow `dev/guidelines.md`:
   - New blocker or issue found: add it as a new checklist item
 - **Concurrency safety — hard rule.** Read-only operations (git log, gh pr view, file reads, API queries) may run in parallel. **Side-effecting operations (checkout, stash, edit, commit, push, branch switch) must run sequentially — never in parallel tool calls.** Before switching branches (e.g., recursing into a blocker), ensure the current branch has zero uncommitted changes and all pushes are complete. This applies across all phases: Phase 0 (one PR at a time), Phase 6 (clean state before recursing into a blocker), and background notification handling.
 - **Post-merge branch hygiene (every merge, not just the final one).** After ANY `gh pr merge` in this flow — claim PR, design PR, implementation PR, close/release PR — do not just move on to the next branch: `git checkout main && git pull && git remote prune origin`. `--delete-branch` removes the branch on GitHub (and locally if you were on it), but your clone's cached remote-tracking ref (`refs/remotes/origin/<branch>`) lingers until pruned — Phase 6's existing-work check (`git branch -r | grep -i "t{id-digits}"`) can silently match a long-dead branch if this is skipped, and `main` can be several commits stale for the next branch you cut. (Observed incident: three merges landed back-to-back without a prune step; stale refs for all three lingered until caught and cleaned up manually.) Every "pull latest main" instruction elsewhere in this skill means this full three-part command, not just `git pull`.
-- **Wait, don't switch.** If waiting for a long operation (5+ min) on the goal-task's chain, just wait (Bash `run_in_background` or Monitor). Do NOT grab an unrelated task. `/drive` depth > throughput.
+- **Wait, don't switch.** If waiting for a long operation (5+ min) on the goal-task's chain, just wait (Bash `run_in_background` or Monitor), re-checking the PR yourself with `wait-pr.sh` before every turn end (Phase 5). Do NOT grab an unrelated task. `/drive` depth > throughput.
 - **Read guidelines first.** Always read `dev/guidelines.md` before making changes.
 - **Read the task file fully** before starting — don't skip the design or test plan.
 - **Don't update CLAUDE.md on feature branches** — only on main after merge.
