@@ -181,10 +181,24 @@ LEDGER_JQ_TASK='def rc: ((.flags | split(",") | index("repo-changing")) != null)
   def tasknote: if rc and .task == "" then (if .no_task != "" then " (no task: " + .no_task + ")" else " (no task)" end) else "" end;
 '
 
+# Stored form of a path under the profile dir: "${CLAUDE_CONFIG_DIR}/<rest>" (literal text, d82), so a renamed profile dir
+# keeps working; paths outside it stay absolute. Reads expand it against the current profile dir (CCXP_PROFILE_DIR),
+# writes collapse it. Old absolute rows read unchanged. Pass --arg P "${CCXP_PROFILE_DIR:-}".
+LEDGER_JQ_PATHS='def pb: ($P | rtrimstr("/"));
+  def xp: if pb != "" and type == "string" and startswith("${CLAUDE_CONFIG_DIR}/") then pb + "/" + ltrimstr("${CLAUDE_CONFIG_DIR}/") else . end;
+  def cp: if pb != "" and type == "string" and startswith(pb + "/") then "${CLAUDE_CONFIG_DIR}/" + ltrimstr(pb + "/") else . end;
+  def mp(f): (if has("running") then .running |= map(.context |= f | .prompt |= f) else . end)
+    | (if has("next") then .next |= map(.context |= f) else . end)
+    | (if has("done") then .done |= map(.context |= f) else . end)
+    | (if has("parked") then .parked |= map(.context |= f) else . end)
+    | (if has("threads") then .threads |= map(.briefing |= f) else . end)
+    | (if has("decisions") then .decisions |= map(.context |= f) else . end);
+'
+
 # Current ledger, normalized to v3; defaults when missing/corrupt. Reads old shapes too.
 ledger-read() {
   local f out; f=$(ledger-file)
-  out=$(jq -c 'if type == "object" then . else {} end
+  out=$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "$LEDGER_JQ_PATHS"'if type == "object" then . else {} end
     | {schema: 4,
        updated_at: (.updated_at | strings // ""),
        lifetime_jobs: (.lifetime_jobs | numbers // 0),
@@ -212,7 +226,8 @@ ledger-read() {
                     briefing: (.briefing | strings // ""), created_at: (.created_at | strings // ""), updated_at: (.updated_at | strings // "")}],
        aliases: (.aliases | if type == "object" then with_entries(select(.value | type == "string")) else {} end),
        ref_counters: ((.ref_counters | if type == "object" then . else {} end) as $c
-                      | {n: ($c.n | numbers // 0), s: ($c.s | numbers // 0), k: ($c.k | numbers // 0)})}' \
+                      | {n: ($c.n | numbers // 0), s: ($c.s | numbers // 0), k: ($c.k | numbers // 0)})}
+    | mp(xp)' \
     "$f" 2>/dev/null) || out=""
   printf '%s' "${out:-$LEDGER_EMPTY}"
 }
@@ -268,10 +283,10 @@ ledger-update() {
   fi
   cur=$(ledger-read)
   tmp=$(mktemp "$f.XXXXXX") || return 1
-  if printf '%s' "$cur" | jq -c "$@" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      "$filter | .schema = 4 | .updated_at = \$now | .next_job = (.lifetime_jobs + 1)" > "$tmp" 2>/dev/null && [[ -s "$tmp" ]]; then
+  if printf '%s' "$cur" | jq -c "$@" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg P "${CCXP_PROFILE_DIR:-}" \
+      "$LEDGER_JQ_PATHS$filter | .schema = 4 | .updated_at = \$now | .next_job = (.lifetime_jobs + 1) | mp(cp)" > "$tmp" 2>/dev/null && [[ -s "$tmp" ]]; then
     chmod 600 "$tmp" 2>/dev/null
-    LEDGER_LAST=$(<"$tmp")
+    LEDGER_LAST=$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "${LEDGER_JQ_PATHS}mp(xp)" "$tmp")
     ledger-migrate-backup "$f" || { unlink "$tmp" 2>/dev/null; return 1; }
     mv "$tmp" "$f"
     ledger-render "$LEDGER_LAST"
@@ -538,14 +553,15 @@ ledger-bounded() {
 # (`check` reports them); the counter is never below the highest ref present.
 decisions-read() {
   local f out; f=$(decisions-file)
-  out=$(jq -c 'if type == "object" then . else {} end
+  out=$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "$LEDGER_JQ_PATHS"'if type == "object" then . else {} end
     | [(.decisions // [])[] | select(type == "object" and (.ref | strings | test("^d[0-9]{1,9}$")) and (.text | strings | length > 0))
        | {ref, text, quote: (.quote | strings // ""), scope: (.scope | strings // "global"), context: (.context | strings // ""),
           source: (.source | strings // ""), added_at: (.added_at | strings // ""),
           status: (if (.status | strings // "active") | IN("active", "superseded", "retired") then .status // "active" else "active" end),
           enforced_by: (.enforced_by | strings // ""), superseded_by: (.superseded_by | strings // ""), reason: (.reason | strings // ""), closed_at: (.closed_at | strings // "")}] as $d
     | {schema: 1, updated_at: (.updated_at | strings // ""),
-       counter: ([(.counter | numbers // 0)] + [$d[].ref[1:] | tonumber] | max), decisions: $d}' "$f" 2>/dev/null) || out=""
+       counter: ([(.counter | numbers // 0)] + [$d[].ref[1:] | tonumber] | max), decisions: $d}
+    | mp(xp)' "$f" 2>/dev/null) || out=""
   printf '%s' "${out:-$DECISIONS_EMPTY}"
 }
 
@@ -604,7 +620,7 @@ decisions-update-locked() {
   cur=$(decisions-read)
   new=$(printf '%s' "$cur" | jq -c "$@" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$filter | .schema = 1 | .updated_at = \$now" 2>/dev/null) || return 1
   new=$(decisions-archive "$new")
-  decisions-write "$new" "$f" || return 1
+  decisions-write "$(jq -c --arg P "${CCXP_PROFILE_DIR:-}" "${LEDGER_JQ_PATHS}mp(cp)" <<<"$new")" "$f" || return 1
   DECISIONS_LAST="$new"
   decisions-render-file
 }

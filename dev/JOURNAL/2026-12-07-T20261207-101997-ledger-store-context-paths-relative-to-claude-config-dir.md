@@ -1,13 +1,13 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261002-303999]
 owner: Shine
 type: bug
 description: ledger.sh stores absolute context/prompt paths; a profile rename left 147 rows on a retired symlink; store them relative to CLAUDE_CONFIG_DIR or resolve through it (d82)
-claimed_by: cc1-50ac6891:273bd46e5083057a
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -27,3 +27,16 @@ scheduled: 2026-12-07
   - old absolute rows still read and render (no migration required; optional one-shot rewrite);
   - `tests/ledger.bats` covers both forms, including a renamed config dir;
   - `hud/scripts/ledger.md` documents the stored form.
+
+## Closed (2026-12-07)
+
+- Shipped in the T20261207-101997 PR on ccxp-skills (see journal commit). `hud/scripts/ledger.sh` stores any context, prompt, thread-briefing or decision-context path under the profile dir as `${CLAUDE_CONFIG_DIR}/<rest>` and expands it on every read; paths outside the profile dir and old absolute rows are unchanged (no migration).
+- Done criteria: new rows survive a profile rename (`tests/ledger.bats` "paths under the profile dir are stored as ..."); old absolute rows still read (`tests/ledger.bats` "old absolute rows still read unchanged"); stored form documented in `hud/scripts/ledger.md` ("Stored form (d82)").
+- External/unverified: direct JSON readers other than `ledger.sh` (HUD, alerts-due) were not changed; they only read titles/ids and `ledger.md` says they must expand the marker themselves.
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no, tests written alongside the change
+- Verification (`superpowers:verification-before-completion`): yes, full tests/ledger.bats green, CI bats
+- Systematic debugging (`superpowers:systematic-debugging`): no, failures were a quoting slip and test fallout
+- Receiving code review (`superpowers:receiving-code-review`): see PR
