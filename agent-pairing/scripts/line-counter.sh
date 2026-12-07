@@ -12,8 +12,10 @@
 # dropped (each code line is numbered), blank lines stay blank and unnumbered.
 set -euo pipefail
 
+[ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh"
+
 function lc-file() {
-  local l="${CCXP_LEDGER_FILE:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-ledger.json}"
+  local l="${CCXP_LEDGER_FILE:-${CCXP_PROFILE_DIR:-.}/ccxp-ledger.json}"
   printf '%s/ccxp-line-counter' "$(dirname "$l")"
 }
 

@@ -5,8 +5,10 @@
 #   1. the nearest `.envrc` at or above the repo that sets CLAUDE_CONFIG_DIR (plain or `export`,
 #      $HOME / ${HOME} / ~ expanded; `source_up` chains are covered by walking up)
 #   2. `direnv exec <repo> printenv CLAUDE_CONFIG_DIR` when direnv exists and the repo is allowed
-# The session's own profile is $CLAUDE_CONFIG_DIR, else ~/.claude. Trailing slashes are ignored.
+# The session's own profile is CCXP_PROFILE_DIR (_session/profile-dir.sh). Trailing slashes are ignored.
 set -euo pipefail
+
+[ -r "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh" ] && . "$(dirname "${BASH_SOURCE[0]}")/../../_session/profile-dir.sh"
 
 function rp-expand() {
   local v="${1:-}"
@@ -49,7 +51,8 @@ function repo-profile() {
     want="$(rp-expand "$(direnv exec "$repo" printenv CLAUDE_CONFIG_DIR 2>/dev/null || true)")"
   fi
   if [ -z "$want" ]; then echo "unknown -"; return 0; fi
-  have="$(rp-expand "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")"
+  have="$(rp-expand "${CCXP_PROFILE_DIR:-}")"
+  if [ -z "$have" ]; then echo "unknown $want"; return 0; fi
   if [ "$want" = "$have" ]; then echo "same $want"; else echo "other $want"; fi
 }
 
