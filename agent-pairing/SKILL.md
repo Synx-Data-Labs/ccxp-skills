@@ -128,6 +128,7 @@ right now."
 - `idle-wake.md` — the persona's "Idle wake": with autopilot off and a session open, one `ScheduleWakeup` every 30 minutes runs only the read-only alerts and CI checks (`scripts/idle-wake.sh`, opt-out `CCXP_IDLE_WAKE=0`); tests: `bats tests/idle_wake.bats`
 - `alerts.md` — the persona's "Slack alerts check": reads #slack-automation-alerts and starts one `labrun-rca` job per unanswered failure alert (`scripts/alerts-due.sh`), plus the autopilot-health offer (`autopilot-state.sh overdue`); tests: `bats tests/alerts_due.bats`
 - `threads.md` — thread handling for the owner: reply layout (`ledger.sh reply` thread blocks), `handle: answer` routing, old n/r/k refs; tests: `bats tests/ledger_threads.bats`
+- `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire
 - `decisions.md` — the agent's decisions log (`ledger.sh decision ...`, `ccxp-decisions.json`/`.md`)
 - `superpowers:dispatching-parallel-agents` — the general pattern this
   profile-level toggle is built on
