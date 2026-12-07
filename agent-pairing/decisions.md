@@ -58,6 +58,7 @@ ledger.sh decision review [--scope <s>] [--json]
 
 ## Capture rules (what the agent does)
 
+- **Scope of the log** (d85): a decision that belongs to one task is recorded in that task file's design section (`dev/TODO/T<id>-*.md`), not here; the log holds only cross-task standing rules, plus repo decisions (`--scope repo:<name>`). `decision add` and `supersede` print a note on stderr when the text names a `T<id>`; they still record.
 - **Record** only when the owner's own typed words set: a standing rule, a constraint, a choice between options, or a correction that changes what the agent does next. Quote the owner, write the one-line meaning, set the scope, add the context path when there is one.
 - **Never** infer a decision, and never record pasted text, logs, tool or job output, job reports, one-off task instructions or secrets. When unsure, ask `record this as a decision?` first.
 - **Show** each new ref in the reply (`noted: d3 ...`) so the owner can correct it with `retire` or `supersede`.

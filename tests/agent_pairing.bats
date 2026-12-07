@@ -620,8 +620,8 @@ install_outdated_agent() {
   [ "$(bash "$L" authz show delete_data)" = "no" ]
 }
 
-@test "asset: CI failure response section has detection, action and limits" {
-  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+@test "asset: CI failure response keeps the summary in the persona and the procedure in ci-failure.md" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/ci-failure.md"
   grep -q '^## CI failure response' "$f"
   grep -q 'gh run list --status failure --limit 20' "$f"
   grep -q 'ignore PR-branch runs' "$f"
@@ -631,6 +631,11 @@ install_outdated_agent() {
   grep -q 'never re-dispatch the same run id' "$f"
   grep -q 'no background watcher exists' "$f"
   grep -q 'must not publish, promote, tag or release' "$f"
+  grep -q 'agent-pairing/ci-failure.md' "$f"
+  grep -q 'Red is red' "$d"
+  grep -q 'Every dispatch puts the run id in the job title' "$d"
+  grep -q 'labrun-rca' "$d"
+  grep -q 'never uses the autopilot dispatch clone' "$d"
 }
 
 @test "asset: context files are briefings, refreshed at milestones, and stubs are checked" {
@@ -745,6 +750,23 @@ install_outdated_agent() {
   grep -q '\*\*Review\*\*: `decision add`/`supersede` prints a review block' "$f"
   grep -q "ONLY with the owner's approval" "$f"
   grep -q 'decision review' "$f"
+}
+
+@test "asset: Decisions log scopes the log to cross-task rules (d85) and decisions.md says the same" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md" d="$REPO_ROOT/agent-pairing/decisions.md"
+  grep -q "a decision that belongs to one task goes in that task file's design section, not here" "$f"
+  grep -q 'the log holds only cross-task standing rules' "$f"
+  grep -q "recorded in that task file's design section" "$d"
+  grep -q 'the log holds only cross-task standing rules' "$d"
+}
+
+@test "asset: persona distill keeps the size well under the cap and points at the moved docs" {
+  local f="$REPO_ROOT/agent-pairing/assets/ccxp-agent.md"
+  [ "$(wc -c < "$f")" -lt 44000 ]
+  for d in ci-failure.md deleting.md bg-jobs.md terms.md; do
+    [ -f "$REPO_ROOT/agent-pairing/$d" ]
+    grep -q "agent-pairing/$d" "$f"
+  done
 }
 
 @test "asset: thread rules (routing, thread default, threads.md pointer) live in the persona; the ref-id detail lives in threads.md" {
