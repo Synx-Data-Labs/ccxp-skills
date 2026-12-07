@@ -1,11 +1,14 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: feature
 source: owner request, 2026-12-07
 owner: Shine
 related: T20261123-244661, T20261122-234265, T20261124-153489, T20261124-502781
 description: HUD bus cell shows the bus setup, this session's agent name, ownership, sent/received counts and other agents
+claimed_by: cc1-50ac6891:f12c79743e82eaf5
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261207-204874: HUD bus info: setup, session name, sent and received counts
