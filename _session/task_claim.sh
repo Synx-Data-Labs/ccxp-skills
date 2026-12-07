@@ -86,7 +86,8 @@
 #                                    file itself — unclaimed, not yet on `main`; claim
 #                                    procedure differs from "free", see address-pr
 #                                    SKILL.md §1.6) | "owned:<by>" | "untracked" (PR
-#                                    maps to no task) | "unknown" (task file
+#                                    maps to no task, or only amends the journal record
+#                                    of an already-closed task: T20261207-165038) | "unknown" (task file
 #                                    unresolvable — caller defers).
 #   reclaimable <task-id> [days] → "reclaimable" | "live". Stale iff the relevant
 #                                    activity signal exceeds the window (default
@@ -146,6 +147,12 @@ _tc_parking_dir() {
   # unrelated dev/PARKING in the caller's cwd.
   local td; td="$(_tc_task_dir)"
   printf '%s/PARKING' "$(dirname "$td")"
+}
+
+_tc_journal_dir() {
+  # Sibling of the task dir (dev/TODO -> dev/JOURNAL), where a closed task lives.
+  local td; td="$(_tc_task_dir)"
+  printf '%s/JOURNAL' "$(dirname "$td")"
 }
 
 # --- Frontmatter get/set (pure; operate only within the first --- fence) -----
@@ -975,6 +982,28 @@ _tc_is_own_cross_repo_clone() {
   esac
 }
 
+_tc_pr_is_journal_amendment() {
+  # $1 pr  $2 task-id -> 0 only when the task is CLOSED (its file is in the
+  # journal dir on `main`) AND every file the PR changes is under that journal
+  # dir: a docs-only amendment of a closed task's record (T20261207-165038).
+  # Nothing is left to claim, so the caller answers "untracked". Fail closed:
+  # any API failure, an empty file list, or one path outside the journal dir
+  # returns 1 (the caller keeps `unknown`, so a code PR on a closed task still defers).
+  local pr="$1" id="$2" repo jd names paths p
+  repo="$(_session_gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null || true)"
+  [ -n "$repo" ] || return 1
+  jd="$(_tc_journal_dir)"
+  names="$(_session_gh api "/repos/$repo/contents/$jd?ref=main" --jq '.[].name' 2>/dev/null)" || return 1
+  printf '%s\n' "$names" | grep -qE -- "-${id}(-.*)?\.md$" || return 1
+  paths="$(_session_gh pr view "$pr" --json files --jq '.files[].path' 2>/dev/null)" || return 1
+  [ -n "$paths" ] || return 1
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    case "$p" in "$jd"/*) ;; *) return 1 ;; esac
+  done <<<"$paths"
+  return 0
+}
+
 _tc_pr_owner() {
   # $1 pr → "mine" | "free" | "new" | "owned:<by>" | "untracked" | "unknown".
   # Derive PR ownership from the claim on the task the PR implements. The task's
@@ -1002,7 +1031,12 @@ _tc_pr_owner() {
     if _tc_pr_has_cross_repo_task_link "$pr"; then
       printf 'unknown\n'; return 0
     fi
-    loc="$(_tc_resolve_task_location_head "$pr" "$id")" || { printf 'unknown\n'; return 0; }
+    if ! loc="$(_tc_resolve_task_location_head "$pr" "$id")"; then
+      # A closed task's file lives in the journal: a docs-only journal amendment
+      # has no claim to defer to (T20261207-165038); anything else stays unknown.
+      if _tc_pr_is_journal_amendment "$pr" "$id"; then printf 'untracked\n'; else printf 'unknown\n'; fi
+      return 0
+    fi
     ref="${loc##*$'\t'}"
     loc="${loc%$'\t'*}"
     via_head=1

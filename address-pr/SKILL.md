@@ -28,7 +28,7 @@ GATE=$(bash <skills-root>/address-pr/scripts/entry-gate.sh <number|url|->); RC=$
 
 `<number|url|->`: a PR number, a `…/pull/<n>` URL, or `-` to auto-pick (our own open PRs only; oldest-first, skipping `owned:<other>`/`unknown`, so one permanently-owned PR cannot block the rest). `$GATE` is one JSON line `{number, task_id, author, verdict, head_ref}`. `$RC` is the gate; **anything not in this table, or an empty `$GATE`, is a stop** (fail closed):
 
-- `0` (`mine`, `untracked`): proceed to §1.5
+- `0` (`mine`, `untracked`): proceed to §1.5 (`untracked` includes a docs-only PR whose every changed file is under `dev/JOURNAL/` and whose task is closed: nothing left to claim)
 - `10` (`free`): claim the task first (§1.6 `free`), then proceed
 - `11` (`new`): claim on the PR's own branch (§1.6 `new`), then proceed
 - `20` (`foreign`): **hard stop, no write action of any kind** (below)
@@ -195,6 +195,7 @@ For a `support` task also run `bash <skills-root>/_support/gate-pr.sh <number>` 
 - If it outputs `✅ ALL CHECKS PASSED`: also check mergeability (`bash <skills-root>/_gh/gh.sh pr view <number> --json mergeable`). If MERGEABLE → **exit the loop**. If CONFLICTING → rebase in step b.
 - If it outputs `❌ BLOCKED`: **read the failures and fix them in steps b-e below, then loop back to step a.**
 - **NEVER skip the hard gate. NEVER declare ready without it passing.**
+- **A non-zero exit from `pre-merge-check.sh` (or `_support/gate-pr.sh`) means STOP: no merge in the same command, no retry-by-merging.** `merge.sh` enforces this at the merge step.
 
 #### b. Rebase if needed
 
@@ -341,7 +342,7 @@ When the hard gate passes (pre-merge-check.sh outputs ALL CHECKS PASSED):
    - Test plan status (all checked / N items need manual verification)
    - Current branch
 
-3. **Before arming the merge, run `review-threads.sh list <number>`** (with `--auto` GitHub waits silently, so a thread-blocked merge would otherwise stall without a stated cause); re-run it whenever a merge is refused with "base branch policy prohibits" or has not landed after `wait-merged.sh`, to tell unresolved threads apart from a missing approval. Then **follow the merge policy in `dev/guidelines.md`** — tiered merge, pipeline verification on branch, main must always be green. Use `bash <skills-root>/_gh/gh.sh pr merge --auto --rebase --delete-branch` when a bot approval landed in step d (falling back to plain `pr merge --rebase --delete-branch` if `--auto` is refused); `--auto` returns before the merge happens, so run `bash <skills-root>/address-pr/scripts/wait-merged.sh <number>` (read-only poll, `WAIT_MERGED_TRIES` x `WAIT_MERGED_INTERVAL`, default 30 x 10s) and continue to step 4 and any branch cleanup only on exit `0` (`merged`); `11` still open, `12` closed unmerged, `4` state unreadable: stop and report, never assume merged. Or plain `pr merge --rebase --delete-branch` for the auto-merge tier, or notify for wait-for-approval tier.
+3. **Before arming the merge, run `review-threads.sh list <number>`** (with `--auto` GitHub waits silently, so a thread-blocked merge would otherwise stall without a stated cause); re-run it whenever a merge is refused with "base branch policy prohibits" or has not landed after `wait-merged.sh`, to tell unresolved threads apart from a missing approval. Then **follow the merge policy in `dev/guidelines.md`** — tiered merge, pipeline verification on branch, main must always be green. Merge ONLY through `bash <skills-root>/address-pr/scripts/merge.sh <number> [--auto]`: it re-runs `pre-merge-check.sh` and exits `30` without calling `gh pr merge` when the gate fails (a non-zero gate is a hard stop: never chain a bare `gh pr merge` after the check with `;` or `||`; repos like ccxp-skills have no branch protection, so GitHub enforces nothing). Use `merge.sh <number> --auto` (runs `pr merge --auto --rebase --delete-branch` after the gate) when a bot approval landed in step d (falling back to plain `merge.sh <number>` if `--auto` is refused); `--auto` returns before the merge happens, so run `bash <skills-root>/address-pr/scripts/wait-merged.sh <number>` (read-only poll, `WAIT_MERGED_TRIES` x `WAIT_MERGED_INTERVAL`, default 30 x 10s) and continue to step 4 and any branch cleanup only on exit `0` (`merged`); `11` still open, `12` closed unmerged, `4` state unreadable: stop and report, never assume merged. Or plain `merge.sh <number>` for the auto-merge tier, or notify for wait-for-approval tier.
 
 4. **Status=Done** (after merge succeeds):
 
