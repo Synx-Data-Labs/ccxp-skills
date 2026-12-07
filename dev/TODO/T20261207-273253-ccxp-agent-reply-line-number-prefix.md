@@ -1,0 +1,36 @@
+---
+status: Open
+estimation: 1
+owner: Shine
+source: owner request in this conversation, 2026-12-07 (decision d216 in the work profile)
+related: T20261202-792890
+type: feature
+description: ccxp-agent replies carry an L<n> line-number prefix so the owner can cite a line when replying
+---
+
+# T20261207-273253: ccxp-agent replies carry an L<n> line-number prefix
+
+## Problem
+
+- **Type**: feature
+- Owner words: "for ccxp-agent response, I'd like to have a LINE number prefix, so that I can quicky provide context when I reply." (decision d216).
+- Today the owner can only cite a thread slug, a task id or an old ref (`agent-pairing/threads.md`, "Routing owner answers"); there is no handle for "this line of the reply", so a short answer about one line needs a retyped quote.
+- Done looks like: every ccxp-agent reply line carries `L1`, `L2`, ... (restarting per reply), and an owner message citing `L3` is resolved by the dispatcher against its own previous reply.
+- Dedup check: `dev/TODO` and `dev/JOURNAL` hold no line-numbering task; the nearest is T20261202-792890 (thread handles, Done), which this extends and must not break.
+- Facts for the design (verified at 9c9dc2b):
+  - The persona is `agent-pairing/assets/ccxp-agent.md` (there is no `dispatcher.md`); its `## Style` section is at line 225, and the file is 48300 bytes against a 48500 cap (`tests/agent_pairing.bats`), so the rule must live in a doc under `agent-pairing/` with only a few persona lines.
+  - `ledger.sh reply` (`hud/scripts/ledger.sh:434`, `ledger-reply`) prints the reply tail, which the persona pastes verbatim; `render` goes through `ledger-render-text` (line 400).
+
+## Questions the design must settle
+
+- **Who numbers**: `ledger.sh reply` output (pasted verbatim, so numbering would be inside it) versus the dispatcher numbering after pasting. Decide one owner of the numbers so a reply is never numbered twice, and so the `file://` lines stay clickable.
+- **What counts as a line**: how numbering treats `file://` lines (own line, or attached to its item), fenced code blocks, tables and the `Ledger:` footer (suggest: number prose and list lines; skip or group the rest, justify the choice).
+- **Coexistence with handles**: `L<n>` is per reply and transient; thread slugs, task ids and old `n`/`k`/`s` refs are stable. Rules for a message mixing them (`kind-arm64: L3 yes`), and for an `L<n>` that is out of range or when the owner replies to an older reply (ask one line, never guess).
+- **Resolution**: the dispatcher keeps the last reply's numbered lines (where: session context only, or the ledger) and resolves `L<n>` against that reply alone.
+- **Other owner-facing text**: bus replies and job reports the dispatcher relays ("When results arrive") follow the same rule; define the numbering when one turn has several of them (one continuous sequence per reply).
+
+## Scope
+
+- Docs and persona plus, if the design picks it, a `ledger.sh reply` flag or mode and its BATS tests; a persona change ships through the usual refresh (`agent-pairing/persona-refresh.md`).
+- Not in scope: Slack transport, HUD changes, renumbering old refs.
+- The MAJOR/MINOR/PATCH call is made at release time per `dev/guidelines.md`; a new optional reply behavior is MINOR-level unless it breaks an existing `reply` consumer.

@@ -103,3 +103,4 @@ reprioritize.
 - [T20261207-302971](T20261207-302971-task-scoped-decisions-in-task-file-d85.md): Task-scoped decisions live in the task file, not the global decisions log (d85)
 - [T20261207-340210](T20261207-340210-dispatcher-checks-target-repo-profile-before-dispatch.md): Dispatcher checks the target repo's profile before dispatch (home/work mix-ups, part a)
 - [T20261207-874095](T20261207-874095-lint-ledger-rows-from-the-other-profile.md): Lint ledger rows, threads and decisions whose repo belongs to the other profile (home/work mix-ups, part b)
+- [T20261207-273253](T20261207-273253-ccxp-agent-reply-line-number-prefix.md): ccxp-agent replies carry an L<n> line-number prefix
