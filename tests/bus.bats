@@ -613,3 +613,37 @@ info() { local a="$1"; shift; CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" info "$
   run info work --json
   [ "$(jq -r .label <<<"$output")" = work ]
 }
+
+# ---- init refuses a name another profile already uses (T20261207-241271) -----------------------------
+
+@test "init: a name another profile's config already uses is refused (exit 7), naming that profile dir; nothing is written" {
+  mkdir -p "$P/prof-third"
+  export CCXP_BUS_PROFILE_DIRS="$P/prof-work:$P/prof-home"
+  run as third init --name work
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"'work'"* && "$output" == *"$P/prof-work"* ]]
+  [ ! -e "$P/prof-third/ccxp-bus/config.json" ]
+}
+
+@test "init: re-running with the profile's own existing name stays idempotent" {
+  export CCXP_BUS_PROFILE_DIRS="$P/prof-work:$P/prof-home"
+  run as work init --name work
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .name "$P/prof-work/ccxp-bus/config.json")" = work ]
+}
+
+@test "init: a free name passes with other profiles in the scan" {
+  mkdir -p "$P/prof-third"
+  export CCXP_BUS_PROFILE_DIRS="$P/prof-work:$P/prof-home"
+  run as third init --name third
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .name "$P/prof-third/ccxp-bus/config.json")" = third ]
+}
+
+@test "init: finds a clash in a ~/.claude-* profile without any override" {
+  mkdir -p "$HOME/.claude-work/ccxp-bus" "$P/prof-third"
+  echo '{"name":"work2"}' > "$HOME/.claude-work/ccxp-bus/config.json"
+  run as third init --name work2
+  [ "$status" -eq 7 ]
+  [[ "$output" == *"$HOME/.claude-work"* ]]
+}

@@ -10,12 +10,12 @@
 #   info [--json]                     read-only profile summary (always JSON): setup, name, owner, name clash, sent/received counts, other agents (counts only, never note text)
 #   read [--thread ID]                history (inbox + archives) for this agent, wrapped like a delivery
 #   prune [--days N]                  delete archives older than N days (default retention_days, else 14)
-# Exit: 0 ok / nothing to do, 2 usage, 3 unknown recipient or not configured, 4 mailbox full, 5 unsafe bus, 6 lock timeout.
+# Exit: 0 ok / nothing to do, 2 usage, 3 unknown recipient or not configured, 4 mailbox full, 5 unsafe bus, 6 lock timeout, 7 init name already used by another profile.
 # Hooks (deliver, watch, status) never fail loudly: any problem is a silent exit 0.
 #
 # Env: CCXP_BUS_ROOT (default ~/.ccxp/bus), CCXP_BUS_NAME (overrides the profile's name), CCXP_BUS_SESSION,
 #      CCXP_BUS_SESSION_PID, NOW=<YYYY-MM-DDTHH:MM:SSZ> (pins the clock), BUS_WATCH_SECS, BUS_WATCH_POLL,
-#      BUS_ROTATE_BYTES, BUS_LOCK_MAX_AGE, BUS_MAX_NOTES, BUS_MAX_CHARS, BUS_FULL_NOTES, BUS_FULL_BYTES, BUS_TEST_CRASH (test hook: send-mid | deliver-after-inject).
+#      BUS_ROTATE_BYTES, BUS_LOCK_MAX_AGE, BUS_MAX_NOTES, BUS_MAX_CHARS, BUS_FULL_NOTES, BUS_FULL_BYTES, CCXP_BUS_PROFILE_DIRS (extra profile dirs for the init clash scan, colon-separated), BUS_TEST_CRASH (test hook: send-mid | deliver-after-inject).
 # Needs bash, jq and POSIX tools (stat, tail, head, od, ps, kill) available on macOS and Linux. No flock.
 #
 # Trust: a note is another agent's text. It is sanitized (control chars stripped, "<" escaped, each line quoted)
@@ -343,13 +343,36 @@ function bus_take_commit() { # <root> <name>
 
 function bus_usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; return 2; }
 
+# bus_name_clash <name> -> prints "<profile dir>" and returns 0 when ANOTHER profile's bus config already uses <name>.
+# Scans the profile dirs a machine normally has (~/.claude, ~/.claude-*, and the same under this profile's parent dir)
+# plus CCXP_BUS_PROFILE_DIRS (colon-separated). Never reads a note; only config.json "name". A dir that is this profile is skipped.
+function bus_name_clash() {
+  local n="$1" own d other par cands=() extra=() IFS_SAVE="$IFS"
+  own="$(cd "${CCXP_PROFILE_DIR:-/nonexistent}" 2>/dev/null && pwd -P)" || own=""
+  par="${CCXP_PROFILE_DIR%/*}"
+  for d in "${HOME:-}"/.claude "${HOME:-}"/.claude-* "$par"/.claude "$par"/.claude-*; do cands+=("$d"); done
+  IFS=: read -r -a extra <<<"${CCXP_BUS_PROFILE_DIRS:-}"; IFS="$IFS_SAVE"
+  for d in ${extra[@]+"${extra[@]}"}; do [[ -n "$d" ]] && cands+=("$d"); done
+  for d in "${cands[@]}"; do
+    [[ -f "$d/ccxp-bus/config.json" ]] || continue
+    [[ "$(cd "$d" 2>/dev/null && pwd -P)" == "$own" ]] && continue
+    other="$(jq -r '.name // empty' "$d/ccxp-bus/config.json" 2>/dev/null)"
+    if [[ "$other" == "$n" ]]; then printf '%s' "$d"; return 0; fi
+  done
+  return 1
+}
+
 function bus_cmd_init() {
-  local name="" label="" cfg
+  local name="" label="" cfg clash
   while [[ $# -gt 0 ]]; do
     case "$1" in --name|--label) [[ $# -ge 2 ]] || { bus_usage; return 2; }; if [[ "$1" == --name ]]; then name="$2"; else label="$2"; fi; shift 2 ;; *) bus_usage; return 2 ;; esac
   done
   bus_valid_name "$name" || { echo "bus: --name must be 1-32 chars of a-z 0-9 -" >&2; return 2; }
   [[ -n "${CCXP_PROFILE_DIR:-}" ]] || { echo "bus: no profile directory" >&2; return 2; }
+  if clash="$(bus_name_clash "$name")"; then
+    echo "bus: name '$name' is already used by another profile ($clash/ccxp-bus/config.json); pick a different --name, or fix that profile's config if it is the wrong one" >&2
+    return 7
+  fi
   cfg="$(bus_cfg)"; mkdir -p "$(dirname "$cfg")"
   jq -n --arg n "$name" --arg l "$label" '{name: $n} + (if $l != "" then {label: $l} else {} end)' > "$cfg" || return 1
   bus_init_tree "$(bus_root)" || return 5
