@@ -1726,3 +1726,11 @@ mv_setup() {
   run bash "$LEDGER" move d7 --to-ledger "$TGT"; [ "$status" -eq 1 ]
   run bash "$LEDGER" move nosuch --to-ledger "$TGT"; [ "$status" -eq 1 ]
 }
+
+@test "move: a decision is refused when the target ledger shares this decisions file" {
+  mv_setup
+  bash "$LEDGER" decision add "x" >/dev/null
+  run bash "$LEDGER" move d1 --to-ledger "$BATS_TEST_TMPDIR/a/other.json"
+  [ "$status" -eq 2 ]
+  [ "$(bash "$LEDGER" decision list --json | jq 'length')" = "1" ]
+}

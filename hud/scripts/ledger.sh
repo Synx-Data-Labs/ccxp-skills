@@ -1131,6 +1131,10 @@ ledger-move() {
   elif [[ "$low" =~ ^d[0-9]{1,9}$ ]]; then
     low=$(decisions-id "$low") || return 2
     [[ "$(decisions-status "$low")" == active ]] || { echo "ledger: $low is not an active decision" >&2; return 1; }
+    local tdec; tdec="$(dirname "$to")/ccxp-decisions.json"
+    if [[ "$tdec" == "$(decisions-file)" || ( -e "$tdec" && "$tdec" -ef "$(decisions-file)" ) ]]; then
+      echo "ledger: the target ledger shares this decisions file ($tdec); not moving $low" >&2; return 2
+    fi
     row=$(decisions-read | jq -c --arg r "$low" '.decisions[] | select(.ref == $r)')
     local -a dargs=(decision add "$(jq -r .text <<<"$row")" --scope "$(jq -r .scope <<<"$row")")
     [[ "$(jq -r .quote <<<"$row")" == "" ]] || dargs+=(--quote "$(jq -r .quote <<<"$row")")
@@ -1152,7 +1156,8 @@ ledger-move() {
     local k v
     for k in task pr; do
       while IFS= read -r v; do
-        [[ -z "$v" ]] || "${tgt[@]}" thread link "$th" "$k" "$v" >/dev/null 2>&1 || true
+        [[ -z "$v" ]] || "${tgt[@]}" thread link "$th" "$k" "$v" >/dev/null 2>&1 \
+          || echo "ledger: warning: could not copy $k link $v of thread $th" >&2
       done < <(jq -r --arg k "$k" '.links[($k + "s")][]?' <<<"$row")
     done
     newref="$th"
