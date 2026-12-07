@@ -128,6 +128,8 @@ right now."
 - `idle-wake.md` — the persona's "Idle wake": with autopilot off and a session open, one `ScheduleWakeup` every 30 minutes runs only the read-only alerts and CI checks (`scripts/idle-wake.sh`, opt-out `CCXP_IDLE_WAKE=0`); tests: `bats tests/idle_wake.bats`
 - `alerts.md` — the persona's "Slack alerts check": reads #slack-automation-alerts and starts one `labrun-rca` job per unanswered failure alert (`scripts/alerts-due.sh`), plus the autopilot-health offer (`autopilot-state.sh overdue`); tests: `bats tests/alerts_due.bats`
 - `threads.md` — thread handling for the owner: reply layout (`ledger.sh reply` thread blocks), `handle: answer` routing, old n/r/k refs; tests: `bats tests/ledger_threads.bats`
+- `scripts/repo-profile.sh` — the persona's pre-dispatch profile check: `same|other|unknown <profile dir>` for a repo from its `.envrc` (`CLAUDE_CONFIG_DIR`); tests: `bats tests/repo_profile.bats`
+- `line-numbers.md` — owner-facing reply line numbers (`scripts/line-counter.sh`; tests: `bats tests/line_counter.bats`)
 - `ci-failure.md` — the persona's "CI failure response" procedure (detection, dedupe, action, limits)
 - `deleting.md` — the persona's "Deleting things" detail (`trash.sh`, the `rm-guard` hook)
 - `concepts.md` — the concept pool and the distill pipeline (decision, persona, skill, script), what to merge or retire

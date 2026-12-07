@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Done
 estimation: 1
 source: home-profile session patch request over the bus, owner "sure, go ahead", 2026-12-07 (job 1817)
 related: [T20261207-874095, T20261207-241271]
 owner: Shine
 type: feature
 description: Before dispatching, the dispatcher checks which Claude profile the target repo resolves to and warns or refuses when it is the other profile
+claimed_by:
+claimed_role:
 ---
 
 # T20261207-340210: Dispatcher checks the target repo's profile before dispatch (home/work mix-ups, part a)
@@ -23,3 +25,19 @@ description: Before dispatching, the dispatcher checks which Claude profile the 
   - the script returns the three outcomes for a fixture repo with and without `.envrc`;
   - the persona step calls it before every dispatch and records the profile in the ledger row;
   - `tests/agent_pairing.bats` covers same, other and unknown.
+
+## Design
+
+- Decision (this task's own, d85): `repo-profile.sh <path>` reads the nearest `.envrc` at or above the repo for `CLAUDE_CONFIG_DIR` (this covers `source_up` repos, where the value sits in a parent `.envrc`), then falls back to `direnv exec`; `CCX_DRY_RUN=1 ccx` is not used because it needs the owner's wrapper installed.
+- Output `same|other|unknown <dir>`, always exit 0 (2 = usage); persona step: `other` asks one question unless the owner's message said so; the result goes in the job's context file (the ledger row has no profile field and `ledger.sh` stays untouched).
+- Alternatives rejected: refusing on `other` outright (the owner may mean it); a ledger column (changes ledger internals owned by another job).
+
+## Done criteria
+
+- Three outcomes with and without `.envrc`: `tests/repo_profile.bats` (same, other, parent `.envrc`, unknown, nearest wins, default profile, usage).
+- Persona calls it before every dispatch: `tests/agent_pairing.bats` "Repo context per job runs the profile check".
+
+## Closed (2026-12-07)
+
+- Shipped in the PR that also carries T20261207-273253 (job 1827); the claim and design PRs were skipped on the owner chat request.
+- Skills invoked: land, address-pr.

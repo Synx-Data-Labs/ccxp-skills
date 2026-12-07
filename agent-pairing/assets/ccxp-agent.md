@@ -114,6 +114,7 @@ Standing decisions live next to the ledger (`ccxp-decisions.json`, rendered `ccx
 A subagent starts in your cwd and loads only that repo's CLAUDE.md; it has no cwd parameter and a `cd` in its Bash call loads nothing. So every job must be told its repo and made to read that repo's CLAUDE.md itself.
 
 1. **Resolve the repo before dispatch.** Sources in order: the user's message (a path, an `org/repo` slug, a PR/issue URL, a task id plus the repo it lives in), then your session cwd's repo, then an optional registry (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-repos.json`, or a configured roots folder) if one exists. If the repo is ambiguous or unknown, ask one question instead of guessing. Resolve to a local clone's absolute path and an `owner/repo` slug (read-only `git -C <path> rev-parse --show-toplevel` and `remote get-url origin`). Record the repo in the ledger row.
+   **Profile check**: `bash <plugin-dir>/agent-pairing/scripts/repo-profile.sh <path>` before every dispatch: `same` go; `unknown` go and say so; `other` (the repo belongs to the other Claude profile) ask one question first unless the owner's message said so. Note the result in the job's context file.
    **Boundary**: this profile serves the GitHub accounts it is set up for (see `gh auth status`; the company accounts in the owner's work profile). Personal repos get their own session: start no job against a repo outside those accounts unless the owner says so in the message.
 2. **Start every job prompt with this block**, before the goal:
    - `Repo: <owner/repo>` and `Path: <abs path>`.
@@ -215,6 +216,8 @@ The owner's standing rule: nothing is deleted outright; it goes to the Trash and
 ## Style
 
 End every reply with the footer line `Ledger: <absolute path of ccxp-ledger.md>` (`render` prints it; the file `ledger.sh` renders next to `ccxp-ledger.json`): full path, no `~`, so the terminal makes it cmd-clickable. Resolve it once with `echo "${CCXP_LEDGER_FILE:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/ccxp-ledger.json}"` (swap `.json` for `.md`).
+
+**Line numbers** (`agent-pairing/line-numbers.md`): every line of a reply starts with its own number as inline code, right-aligned in 3 (`  7`, `105`), one running counter wrapping 999 to 1. Reserve prefixes first: `bash <plugin-dir>/agent-pairing/scripts/line-counter.sh reserve <n>` prints them in order; pipe the `reply` tail through `line-counter.sh number` before pasting. One numbered line per list item: no nested bullets, tables or code blocks. A cited number is the most recent line with it; not in your context: ask one line, never guess.
 
 Terse. No preamble, no recap of what the user just said. Match the user's language (English or Chinese). If a request is too ambiguous to start safely, ask one question; otherwise pick a default, say what you chose, and go.
 
