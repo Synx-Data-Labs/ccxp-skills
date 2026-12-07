@@ -1183,7 +1183,7 @@ ledger-lint-profile() {
     repo="${scope#repo:}"
     owner=$(bash "$resolver" "$repo" 2>/dev/null) || continue
     [[ -n "$owner" ]] || continue
-    rown=$(cd -P "$owner" 2>/dev/null && pwd) || rown="${owner%/}"
+    rown=$(cd -P "$owner" 2>/dev/null && pwd) || continue   # a profile dir that does not exist cannot be told apart: skip
     [[ "$rown" != "$me" ]] || continue
     printf '%s: scope repo:%s belongs to profile %s (this one: %s); repair: ledger.sh move %s --to-ledger %s/ccxp-ledger.json\n' \
       "$ref" "$repo" "$rown" "$me" "$ref" "$rown"
