@@ -39,14 +39,15 @@ hud-bus-json() {
   st=$(bash "$root/_bus/bus.sh" status --json 2>/dev/null </dev/null) || st=""
   [ -n "$st" ] || st='{"unread":0,"from":""}'
   jq -cn --argjson i "$info" --argjson s "$st" '
-    def nm: strings | select(test("^[a-z0-9-]{1,32}$"));
+    def ok($re): strings | select((contains("\n") | not) and test($re));   # jq`s $ also matches before a trailing newline
+    def nm: ok("^[a-z0-9-]{1,32}$");
     def cnt: numbers | select(. >= 0) | floor | if . > 999999 then 999999 else . end;
-    def iso: strings | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$"));
+    def iso: ok("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$");
     (($i.name | nm) // null) as $name
     | if $name == null then null else
       {setup: true, name: $name,
-       label: (($i.label | strings | select(test("^[A-Za-z0-9 ._-]{1,40}$"))) // $name),
-       profile: (($i.profile | strings | select(test("^[A-Za-z0-9._-]{1,64}$"))) // ""),
+       label: (($i.label | ok("^[A-Za-z0-9 ._-]{1,40}$")) // $name),
+       profile: (($i.profile | ok("^[A-Za-z0-9._-]{1,64}$")) // ""),
        owner: (($i.owner | strings | select(. == "me" or . == "other" or . == "live" or . == "none" or . == "unknown")) // "unknown"),
        clash: (if $i.clash == true then true elif $i.clash == false then false else null end),
        unread: (($s.unread | cnt) // 0), from: (($s.from | nm) // ""),
