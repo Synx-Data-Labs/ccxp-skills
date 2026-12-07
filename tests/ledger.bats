@@ -1376,7 +1376,7 @@ cx_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   bash "$LEDGER" next add "q" --context /old/n1.md >/dev/null
   run env -u CCXP_CONTEXT_DIR CLAUDE_CONFIG_DIR="$prof" bash "$LEDGER" context set n1 "$prof/ccxp-context/new.md"
   [ "$status" -eq 0 ]
-  [ "$(bash "$LEDGER" show | jq -r '.next[0].context')" = "$prof/ccxp-context/new.md" ]
+  [ "$(CLAUDE_CONFIG_DIR="$prof" CCXP_PROFILE_DIR="$prof" bash "$LEDGER" show | jq -r '.next[0].context')" = "$prof/ccxp-context/new.md" ]
 }
 
 @test "context set: refuses when no context dir can be resolved (profile-dir.sh not found)" {
@@ -1577,4 +1577,42 @@ cx_mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   run bash "$LEDGER" decision review --json
   [ "$(jq -c '.groups | map(.refs)' <<<"$output")" = '[["d1","d2"]]' ]
   [ "$(jq '.contradictions | length' <<<"$output")" = "0" ]
+}
+
+# ---- profile-relative stored paths (T20261207-101997, d82) ----
+
+@test "paths under the profile dir are stored as \${CLAUDE_CONFIG_DIR}/... and survive a profile rename" {
+  P="$BATS_TEST_TMPDIR/prof-a"; mkdir -p "$P/ccxp-context"
+  export CLAUDE_CONFIG_DIR="$P" CCXP_PROFILE_DIR="$P" CCXP_LEDGER_FILE="$P/ccxp-ledger.json"
+  bash "$LEDGER" start 5 "job" --context "$P/ccxp-context/a.md"
+  bash "$LEDGER" start 6 "outside" --context /elsewhere/b.md
+  bash "$LEDGER" next add "q" --context "$P/ccxp-context/n.md" >/dev/null
+  bash "$LEDGER" park k3 --context "$P/ccxp-context/p.md"
+  bash "$LEDGER" decision add "never hardcode profile paths" --context "$P/ccxp-context/d.md"
+  [ "$(jq -r '.running[] | select(.job == 5) | .context' "$P/ccxp-ledger.json")" = '${CLAUDE_CONFIG_DIR}/ccxp-context/a.md' ]
+  [ "$(jq -r '.running[] | select(.job == 6) | .context' "$P/ccxp-ledger.json")" = "/elsewhere/b.md" ]
+  [ "$(jq -r '.next[0].context' "$P/ccxp-ledger.json")" = '${CLAUDE_CONFIG_DIR}/ccxp-context/n.md' ]
+  [ "$(jq -r '.parked[0].context' "$P/ccxp-ledger.json")" = '${CLAUDE_CONFIG_DIR}/ccxp-context/p.md' ]
+  ! grep -q "$P" "$P/ccxp-ledger.json"
+  [ "$(jq -r '.decisions[0].context' "$P/ccxp-decisions.json")" = '${CLAUDE_CONFIG_DIR}/ccxp-context/d.md' ]
+  # rename the profile dir: stored paths resolve to the new location
+  Q="$BATS_TEST_TMPDIR/prof-b"; mv "$P" "$Q"
+  export CLAUDE_CONFIG_DIR="$Q" CCXP_PROFILE_DIR="$Q" CCXP_LEDGER_FILE="$Q/ccxp-ledger.json"
+  run bash "$LEDGER" show
+  [ "$(jq -r '.running[] | select(.job == 5) | .context' <<<"$output")" = "$Q/ccxp-context/a.md" ]
+  [ "$(jq -r '.running[] | select(.job == 6) | .context' <<<"$output")" = "/elsewhere/b.md" ]
+  [ "$(jq -r '.parked[0].context' <<<"$output")" = "$Q/ccxp-context/p.md" ]
+  run bash "$LEDGER" reply
+  [[ "$output" == *"file://$Q/ccxp-context/a.md"* ]]
+  [[ "$output" != *"prof-a"* ]]
+  [ "$(bash "$LEDGER" decision list --json | jq -r '.[0].context')" = "$Q/ccxp-context/d.md" ]
+}
+
+@test "old absolute rows still read unchanged; a later write keeps them readable" {
+  P="$BATS_TEST_TMPDIR/prof-c"; mkdir -p "$P"
+  export CLAUDE_CONFIG_DIR="$P" CCXP_PROFILE_DIR="$P" CCXP_LEDGER_FILE="$P/ccxp-ledger.json"
+  jq -n '{schema:4,lifetime_jobs:9,running:[{job:9,title:"old",context:"/retired/link/c.md",prompt:"",started_at:"10:00"}],next:[],parked:[],threads:[],aliases:{},ref_counters:{n:0,s:0,k:0}}' > "$CCXP_LEDGER_FILE"
+  [ "$(bash "$LEDGER" show | jq -r '.running[0].context')" = "/retired/link/c.md" ]
+  bash "$LEDGER" start 10 "new"
+  [ "$(bash "$LEDGER" show | jq -r '.running[] | select(.job == 9) | .context')" = "/retired/link/c.md" ]
 }
