@@ -51,9 +51,10 @@ function lc-number() {
   local lines=() line body in_fence=0
   while IFS= read -r line || [ -n "$line" ]; do lines+=("$line"); done
   local out=() n=0
-  for line in "${lines[@]}"; do
+  for line in ${lines[@]+"${lines[@]}"}; do
+    line="${line%$'\r'}"
     if [[ "$line" =~ ^[[:space:]]*(\`\`\`|~~~) ]]; then in_fence=$((1 - in_fence)); continue; fi
-    if [ "$in_fence" -eq 0 ] && [[ "$line" =~ ^[[:space:]]*\|?[[:space:]]*:?-{3,}:?[[:space:]]*(\|[[:space:]]*:?-{3,}:?[[:space:]]*)*\|?[[:space:]]*$ ]]; then continue; fi
+    if [ "$in_fence" -eq 0 ] && [[ "$line" =~ ^[[:space:]]*\|?[[:space:]]*:?-{3,}:?[[:space:]]*(\|[[:space:]]*:?-{3,}:?[[:space:]]*)+\|?[[:space:]]*$ ]]; then continue; fi
     body="$line"
     if [ "$in_fence" -eq 0 ]; then
       body="${body#"${body%%[![:space:]]*}"}"

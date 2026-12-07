@@ -56,3 +56,10 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(bash "$LC" peek)" = 1 ]
 }
+
+@test "number: empty stdin works, a bare --- rule is kept, CRLF is stripped" {
+  run bash -c ': | bash "$1" number' _ "$LC"
+  [ "$status" -eq 0 ]
+  run bash -c 'printf -- "---\n* x\r\n" | bash "$1" number' _ "$LC"
+  [ "$output" = "$(printf '`  1` ---\n`  2` x')" ]
+}
