@@ -1767,3 +1767,43 @@ _legacy_setup() {
   [ "$(_tc_fm_get "$G" claimed_by)" = "$OLD" ]
   [ -z "$(_tc_fm_get "$H" claimed_by)" ]
 }
+
+# --- T20261207-165038: docs-only journal amendment on a closed task ----------
+
+_amend_stubs() { # closed task in the journal; $1 = changed paths (newline-separated)
+  session_pr_task_id()                 { printf 'T20261207-165038'; }
+  _tc_resolve_task_location()          { return 1; }
+  _tc_pr_has_cross_repo_task_link()    { return 1; }
+  _tc_resolve_task_location_head()     { return 1; }
+  AMEND_PATHS="$1"
+  _session_gh() {
+    case "$*" in
+      "repo view"*) printf 'O/R' ;;
+      "api /repos/O/R/contents/dev/JOURNAL"*) printf '2026-12-01-T20261207-165038-x.md\n2026-12-01-T1-y.md\n' ;;
+      "pr view 834 --json files"*) printf '%s\n' "$AMEND_PATHS" ;;
+      *) return 1 ;;
+    esac
+  }
+}
+
+@test "pr-owner: docs-only journal amendment of a closed task -> untracked (PR 834 shape)" {
+  _amend_stubs 'dev/JOURNAL/2026-12-01-T20261207-165038-x.md'
+  [ "$(_tc_pr_owner 834)" = "untracked" ]
+}
+
+@test "pr-owner: code PR on a closed task -> still unknown" {
+  _amend_stubs $'dev/JOURNAL/2026-12-01-T20261207-165038-x.md\n_session/task_claim.sh'
+  [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
+
+@test "pr-owner: journal-only PR but the task is not in the journal -> unknown" {
+  _amend_stubs 'dev/JOURNAL/2026-12-01-T1-y.md'
+  session_pr_task_id() { printf 'T20261207-999999'; }
+  [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
+
+@test "pr-owner: journal listing or file list fails -> unknown (fail closed)" {
+  _amend_stubs 'dev/JOURNAL/2026-12-01-T20261207-165038-x.md'
+  _session_gh() { case "$*" in "repo view"*) printf 'O/R' ;; *) return 1 ;; esac; }
+  [ "$(_tc_pr_owner 834)" = "unknown" ]
+}
