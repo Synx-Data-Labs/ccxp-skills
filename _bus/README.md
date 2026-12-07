@@ -9,6 +9,7 @@ Same-machine mailbox so Claude Code sessions on different profiles (`CLAUDE_CONF
 | `deliver [--register]` | `SessionStart`, `UserPromptSubmit` hooks | prints unread notes as hook JSON (`systemMessage` + wrapped `additionalContext`) |
 | `watch` | async hook | waits for a note, prints it on stderr, exits 2 (wakes the idle session) |
 | `status` | HUD | `bus 2 · home` when notes are unread, else nothing; read-only, no lock |
+| `info [--json]` | HUD | setup, agent name, owner (`me`/`other`/`live`/`none`/`unknown`), name clash, sent and received counts over the retention window, unread, other agents; silent when the profile is not set up; read-only, no lock, counts only (never note text) |
 | `read [--thread ID]` | Claude or the owner | history from inbox and archives, wrapped like a delivery |
 | `prune [--days N]` | `deliver`, once a day | deletes archives older than the retention (default 14 days) |
 

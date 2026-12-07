@@ -201,7 +201,31 @@ export type PluginVersion = {
 }
 
 /** Unread notes on the cross-account bus (hud-bus.sh, from `bus.sh status --json`): how many and who sent the newest. */
-export type Bus = { unread: number; from: string }
+/**
+ * The cross-account bus (hud-bus.sh, `_bus/bus.sh info --json`). Only `unread` and `from` are guaranteed (an older helper sends
+ * just those, and only while notes are unread); the rest is present when the profile is set up. Counts and names, never note text.
+ */
+export type Bus = {
+  unread: number
+  from: string
+  /** This session's agent name; absent on an older helper. */
+  name?: string
+  label?: string
+  /** Profile folder's base name. */
+  profile?: string
+  /** me = this session holds the name; other = another profile holds it; live = a registered session whose id differs (this one after /clear, or a second session); none = no live holder; unknown = no session id. */
+  owner?: 'me' | 'other' | 'live' | 'none' | 'unknown'
+  /** Another profile is registered under the same name (`send --to <name>` is ambiguous); null when not known. */
+  clash?: boolean | null
+  sent?: number
+  received?: number
+  /** Retention window the counts cover, in days. */
+  window_days?: number
+  /** The counts may be low: a mailbox file hit the read cap. */
+  truncated?: boolean
+  /** Other registered agents and when each was last seen (epoch seconds, 0 = unknown). */
+  others?: Array<{ name: string; seen: number }>
+}
 
 /** How far the branch is from its remote (hud-behind.sh); absent data (0 behind and 0 ahead, detached, no reference) is null on the helper. */
 export type Behind = { behind: number; ahead: number; base: 'upstream' | 'origin' }

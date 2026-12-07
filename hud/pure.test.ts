@@ -2183,11 +2183,53 @@ test('parseHelper: bus keeps a positive whole count and a plain agent name; anyt
   expect(parseHelper(JSON.stringify(BASE))!.bus).toBeNull()
 })
 
-test('bus cell: warning colour, narrows to the count, details spells it out', async () => {
+test('bus cell: warning colour, narrows to the count, details spells it out (older helper, no name)', async () => {
   expect(busVariants({ unread: 2, from: 'home' })).toEqual([[{ text: 'bus 2 · home', color: 'warning' }], [{ text: 'bus 2', color: 'warning' }]])
   expect(busVariants({ unread: 1, from: '' })[0][0].text).toBe('bus 1')
   expect(busVariants({ unread: 1, from: 'home' }, true)[0][0].text).toBe('bus 1 unread note · newest from home')
   expect(busVariants({ unread: 3, from: 'home' }, true)[0][0].text).toBe('bus 3 unread notes · newest from home')
+})
+
+const BUSSET = { unread: 0, from: '', name: 'work', label: 'work', profile: 'p', owner: 'me', clash: false, sent: 3, received: 5, window_days: 14, truncated: false, others: [] } as any
+const btext = (v: Seg[][]) => v.map((r) => r.map((s) => s.text).join(''))
+
+test('bus cell (set up): idle shows name and counts, unread keeps the old narrow forms, a clash hides the counts', async () => {
+  expect(btext(busVariants(BUSSET))).toEqual(['bus work · ↑3 ↓5', 'bus work'])
+  expect(busVariants(BUSSET)[0][0].color).toBeUndefined()
+  expect(btext(busVariants({ ...BUSSET, unread: 2, from: 'home' }))).toEqual(['bus work · 2 from home · ↑3 ↓5', 'bus 2 · home', 'bus 2'])
+  expect(busVariants({ ...BUSSET, unread: 2, from: 'home' })[1]).toEqual([{ text: 'bus 2 · home', color: 'warning' }])
+  expect(btext(busVariants({ ...BUSSET, unread: 1 }))[0]).toBe('bus work · 1 unread · ↑3 ↓5')
+  expect(btext(busVariants({ ...BUSSET, truncated: true }))[0]).toBe('bus work · ↑~3 ↓~5')
+  const clash = busVariants({ ...BUSSET, clash: true, owner: 'other' })
+  expect(btext(clash)).toEqual(['bus work · name shared', 'bus work · name shared', 'bus work ⚠'])
+  expect(clash[0][0].color).toBe('warning')
+  expect(btext(busVariants({ ...BUSSET, clash: true, owner: 'none', unread: 2 }))[0]).toBe('bus work · name shared · 2 unread')
+})
+
+test('bus cell (set up): details row says owner, counts, window and the other agents; a clash says send --to is ambiguous', async () => {
+  const set = { ...BUSSET, label: 'home-box', others: [{ name: 'home', seen: ANOW / 1000 - 3 * 3600 }] }
+  expect(btext(busVariants(set, true, ANOW))[0]).toBe('bus work (home-box) · live receiver · sent 3 · received 5, last 14 days · others: home seen 3h ago')
+  expect(btext(busVariants({ ...set, unread: 1, from: 'home', owner: 'live' }, true, ANOW))[0]).toContain('a registered session is live (id differs) · sent 3 · received 5, 1 unread from home, last 14 days')
+  const c = btext(busVariants({ ...set, clash: true, owner: 'other' }, true, ANOW))[0]
+  expect(c).toContain('another profile holds this name')
+  expect(c).toContain('send --to work is ambiguous')
+  expect(c).not.toContain('sent 3')
+})
+
+test('parseHelper: a set-up bus keeps validated names, counts, owner and times; hostile values are replaced', async () => {
+  const b = (x: unknown) => parseHelper(JSON.stringify({ ...BASE, bus: x }))!.bus
+  const got = b({ name: 'work', label: 'x\u001b[31m', owner: 'root', clash: 'yes', unread: 0, from: 'Bad', sent: -4, received: 99999999, truncated: 1, others: [{ name: 'Bad Name', seen: 'x' }, { name: 'home', seen: '2026-12-07T09:00:00Z' }] })!
+  expect(got.name).toBe('work')
+  expect(got.label).toBe('work')
+  expect(got.owner).toBe('unknown')
+  expect(got.clash).toBeNull()
+  expect(got.from).toBe('')
+  expect(got.sent).toBe(0)
+  expect(got.received).toBe(999999)
+  expect(got.truncated).toBe(false)
+  expect(got.others).toEqual([{ name: 'home', seen: Date.UTC(2026, 11, 7, 9) / 1000 }])
+  expect(b({ name: 'Work', unread: 0 })).toBeNull()
+  expect(b({ name: 'work', unread: 0, clash: true, owner: 'other' })!.clash).toBe(true)
 })
 
 test('bus cell: drawn in the band when the helper has it, off with `bus` out of fields, absent without data', async () => {

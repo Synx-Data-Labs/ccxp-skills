@@ -507,3 +507,109 @@ await() { local i; for i in $(seq 1 60); do [ -e "$1" ] && return 0; sleep 0.1; 
   printf '%s\n' '{"id":"01ABD\n","from":"home","to":"work","time":"2026-11-23T12:00:00Z","text":"x"}' >> "$(inbox work)"
   [ -z "$(dlv work | ctx)" ]
 }
+
+# ---- info: the HUD bus cell's data (T20261207-204874) ------------------------------------------------
+
+info() { local a="$1"; shift; CLAUDE_CONFIG_DIR="$P/prof-$a" bash "$BUS" info "$@"; }
+
+@test "info: fresh profile reports setup, name, zero counts, the other agents" {
+  run info work --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .name <<<"$output")" = work ]
+  [ "$(jq -c '[.sent, .received, .unread, .window_days, .truncated]' <<<"$output")" = '[0,0,0,14,false]' ]
+  [ "$(jq -c '.others | map(.name)' <<<"$output")" = '["home"]' ]
+  [ "$(jq -r .profile <<<"$output")" = prof-work ]
+}
+
+@test "info: sent and received count both directions; a delivery clears unread, not received" {
+  as home send --to work a >/dev/null; as home send --to work b >/dev/null; as work send --to home c >/dev/null
+  run info work --json
+  [ "$(jq -c '[.sent, .received, .unread, .from]' <<<"$output")" = '[1,2,2,"home"]' ]
+  dlv work >/dev/null
+  run info work --json
+  [ "$(jq -c '[.sent, .received, .unread]' <<<"$output")" = '[1,2,0]' ]
+  run info home --json
+  [ "$(jq -c '[.sent, .received]' <<<"$output")" = '[2,1]' ]
+}
+
+@test "info: notes outside the window and archives outside the window are not counted" {
+  as home send --to work fresh >/dev/null
+  printf '%s\n' '{"id":"01OLD1","from":"home","to":"work","time":"2026-10-01T12:00:00Z","text":"old"}' >> "$(inbox work)"
+  printf '%s\n' '{"id":"01OLD2","from":"home","to":"work","time":"2026-10-01T12:00:00Z","text":"old"}' > "$CCXP_BUS_ROOT/archive/work-20261001.jsonl"
+  printf '%s\n' '{"id":"01NEW1","from":"home","to":"work","time":"2026-11-20T12:00:00Z","text":"new"}' > "$CCXP_BUS_ROOT/archive/work-20261120.jsonl"
+  run info work --json
+  [ "$(jq .received <<<"$output")" = 2 ]
+  jq '. + {retention_days: 90}' "$P/prof-work/ccxp-bus/config.json" > "$BATS_TEST_TMPDIR/c" && cat "$BATS_TEST_TMPDIR/c" > "$P/prof-work/ccxp-bus/config.json"
+  printf '%s\n' '{"id":"01OLD3","from":"home","to":"work","time":"2026-10-02T12:00:00Z","text":"old"}' > "$CCXP_BUS_ROOT/archive/work-20261002.jsonl"
+  run info work --json
+  [ "$(jq -c '[.received, .window_days]' <<<"$output")" = '[5,90]' ]
+}
+
+@test "info: not configured, no registry entry, unsafe bus: silent exit 0" {
+  mkdir -p "$P/prof-plain"
+  run bash -c "CLAUDE_CONFIG_DIR='$P/prof-plain' bash '$BUS' info --json"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  CLAUDE_CONFIG_DIR="$P/prof-plain" bash "$BUS" init --name plain >/dev/null
+  run info plain --json; [ -z "$output" ]       # configured but never registered
+  chmod 755 "$CCXP_BUS_ROOT"
+  run info work --json; [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
+@test "info: the note text never reaches the output, and info writes no file and takes no lock" {
+  as home send --to work "SENTINEL-NOTE-BODY" >/dev/null
+  info work --json >/dev/null            # warm-up: bus_unsafe stamps fs.ok once
+  before="$(find "$CCXP_BUS_ROOT" -type f | sort | xargs ls -l | awk '{print $5, $9}')"
+  run info work --json
+  [[ "$output" != *SENTINEL* ]]
+  run info work
+  [[ "$output" != *SENTINEL* ]]
+  [ "$(find "$CCXP_BUS_ROOT" -type f | sort | xargs ls -l | awk '{print $5, $9}')" = "$before" ]
+  [ -z "$(find "$CCXP_BUS_ROOT/lock" -type f)" ]
+}
+
+@test "info: owner is me for the registered session, live for another id, unknown without one" {
+  CCXP_BUS_SESSION=s1 as work deliver --register </dev/null
+  run env CCXP_BUS_SESSION=s1 bash -c "CLAUDE_CONFIG_DIR='$P/prof-work' bash '$BUS' info --json"
+  [ "$(jq -r .owner <<<"$output")" = me ]
+  [ "$(jq .clash <<<"$output")" = false ]
+  run env CCXP_BUS_SESSION=s2 bash -c "CLAUDE_CONFIG_DIR='$P/prof-work' bash '$BUS' info --json"
+  [ "$(jq -r .owner <<<"$output")" = live ]; [ "$(jq .clash <<<"$output")" = false ]
+  run info work --json
+  [ "$(jq -r .owner <<<"$output")" = unknown ]
+}
+
+@test "info: two profiles under one name: the second sees a clash and another holder" {
+  mkdir -p "$BATS_TEST_TMPDIR/p2/prof-work"
+  CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/p2/prof-work" bash "$BUS" init --name work >/dev/null
+  run env CCXP_BUS_SESSION=s9 bash -c "CLAUDE_CONFIG_DIR='$BATS_TEST_TMPDIR/p2/prof-work' bash '$BUS' info --json"
+  [ "$(jq -c '[.owner, .clash]' <<<"$output")" = '["other",true]' ]
+  # the holder died: the name is still shared
+  jq '.work.pid = 99999999' "$CCXP_BUS_ROOT/agents.json" > "$BATS_TEST_TMPDIR/a" && cat "$BATS_TEST_TMPDIR/a" > "$CCXP_BUS_ROOT/agents.json"
+  run env CCXP_BUS_SESSION=s9 bash -c "CLAUDE_CONFIG_DIR='$BATS_TEST_TMPDIR/p2/prof-work' bash '$BUS' info --json"
+  [ "$(jq -c '[.owner, .clash]' <<<"$output")" = '["none",true]' ]
+}
+
+@test "info: a second session in the same profile is live, not a clash; an entry without profile_id has clash null" {
+  CCXP_BUS_SESSION=s1 as work deliver --register </dev/null
+  run env CCXP_BUS_SESSION=s2 bash -c "CLAUDE_CONFIG_DIR='$P/prof-work' bash '$BUS' info --json"
+  [ "$(jq -c '[.owner, .clash]' <<<"$output")" = '["live",false]' ]
+  jq 'del(.work.profile_id)' "$CCXP_BUS_ROOT/agents.json" > "$BATS_TEST_TMPDIR/a" && cat "$BATS_TEST_TMPDIR/a" > "$CCXP_BUS_ROOT/agents.json"
+  run info work --json
+  [ "$(jq .clash <<<"$output")" = null ]
+}
+
+@test "info: an oversized inbox is read through the byte cap and flagged truncated; a FIFO in archive is ignored" {
+  for i in 1 2 3 4 5 6 7 8; do as home send --to work "note $i" >/dev/null; done
+  BUS_INFO_MAX_BYTES=300 run info work --json
+  [ "$(jq .truncated <<<"$output")" = true ]
+  [ "$(jq .received <<<"$output")" -lt 8 ]
+  mkfifo "$CCXP_BUS_ROOT/archive/work-20261122.jsonl"
+  run timeout 10 bash -c "CLAUDE_CONFIG_DIR='$P/prof-work' bash '$BUS' info --json"
+  [ "$status" -eq 0 ]; [ "$(jq .name <<<"$output")" = '"work"' ]
+}
+
+@test "info: a label with control characters falls back to the name" {
+  jq '.work.label = "evil\u001b[31m"' "$CCXP_BUS_ROOT/agents.json" > "$BATS_TEST_TMPDIR/a" && cat "$BATS_TEST_TMPDIR/a" > "$CCXP_BUS_ROOT/agents.json"
+  run info work --json
+  [ "$(jq -r .label <<<"$output")" = work ]
+}

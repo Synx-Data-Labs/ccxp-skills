@@ -40,6 +40,7 @@ The bus ships inside the ccxp-skills plugin as one script plus one skill, the wa
 | `deliver [--register]` | `SessionStart`, `UserPromptSubmit` hooks | Prints unread notes as hook JSON |
 | `watch` | async hook | Waits for a note, then wakes the idle session |
 | `status` | HUD | One line: unread count and newest sender |
+| `info [--json]` | HUD | Profile summary: setup, name, owner, name clash, sent and received counts in the retention window, other agents; counts only, read-only, no lock |
 | `read [--thread <id>]` | Claude or the owner | History from inbox and archives |
 | `prune [--days 14]` | `deliver`, once a day | Rotates and deletes old archives |
 
