@@ -99,4 +99,10 @@ reprioritize.
 - [T20261207-248252](T20261207-248252-ledger-move-to-another-profile-ledger.md): `ledger.sh move <ref> --to-ledger <path>` for cross-profile moves
 - [T20261207-874095](T20261207-874095-lint-ledger-rows-from-the-other-profile.md): Lint ledger rows, threads and decisions whose repo belongs to the other profile (home/work mix-ups, part b)
 - [T20261207-272360](T20261207-272360-faster-bats-ci.md): Faster ccxp-skills bats CI
-- [T20261207-306853](T20261207-306853-research-current-best-practice-for-ccxp-style-agent-workflow.md): Research current best practice for a ccxp-style agent workflow
+- [T20261207-406741](T20261207-406741-ledger-job-state-from-claude-agents-json.md): Spike: ledger and HUD job state from claude agents --json
+- [T20261207-299714](T20261207-299714-hooks-for-session-briefing-and-notification.md): Spike: SessionStart and Notification hooks replace persona prose
+- [T20261207-321460](T20261207-321460-routines-wake-on-native-scheduled-tasks.md): Spike: routine wake on native scheduled tasks
+- [T20261207-281855](T20261207-281855-bus-transport-channels-or-cross-session-messaging.md): Spike: bus transport on Claude Code channels or cross-session messaging
+- [T20261207-304946](T20261207-304946-consent-as-native-permission-rules.md): Consent list: express standing allow and deny as native permission rules
+- [T20261207-514966](T20261207-514966-ci-auto-rca-scope-and-cost-caps.md): CI auto-RCA: scope and cost caps, evidence rule
+- [T20261207-156817](T20261207-156817-retro-deviation-rate-and-rejected-pr-review.md): Retro: deviation rate and human-rejected PR review
