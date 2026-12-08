@@ -52,6 +52,7 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 - Cautions: cost grows if AI runs on every failure; limit to one or two failure types and require evidence (S) <https://dev.to/bgener/github-agentic-workflows-building-self-healing-ci-for-net-5f7f>
 - Sentry Seer (RCA, then fix, then PR, actionability gate) and Datadog Bits AI SRE (S) <https://docs.sentry.io/product/ai-in-sentry/seer/autofix>
 - Scrum.org on agent teams: review human-rejected agent PRs at retro, track a deviation rate, run an agent before the retro to gather data (S) <https://www.scrum.org/resources/blog/how-do-sprint-retrospective-when-half-your-team-ai-agents>
+- Claude in Slack routes `@Claude` coding requests to Claude Code on the web (S) <https://code.claude.com/docs/en/slack.md>
 - A2A protocol (Linux Foundation, 1.0): networked agent-to-agent calls, heavier than a same-machine bus (S) <https://github.com/a2aproject>
 - Community write-up of the agent-teams mailbox (file inboxes with locks): reverse-engineered, may change (S) <https://dev.to/nwyin/reverse-engineering-claude-code-agent-teams-architecture-and-protocol-o49>
 
@@ -65,7 +66,7 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 | Threads (owner-facing topic with one open question) | Copilot Agent HQ, Deep Agents task records have no owner-question concept | **Simplify** | Fold into the ledger row once state is native; decide in T20261207-406741 |
 | HUD | Agent view dashboard and footer count | **Replace if the spike confirms** the job cells; **keep** ccxp-specific cells (KPI, bus) | T20261207-406741 |
 | Context briefings per job | `SessionStart` `additionalContext`, `--agent`, subagent `memory:` | **Simplify** | Inject through a hook instead of a hand-built file path | T20261207-299714 |
-| Decisions log (`d<n>`) | ADRs, CLAUDE.md and `.claude/rules/`, Letta archival tier | **Keep**, shrink | Only cross-task rules stay; task-scoped ones live in the task design. Already E4 |
+| Decisions log (`d<n>`) | ADRs (U), CLAUDE.md and `.claude/rules/`, Letta archival tier | **Keep**, shrink | Only cross-task rules stay; task-scoped ones live in the task design. Already E4 |
 | Terms glossary | Same layers as rules | **Keep** as is | Already one lookup in layers; no third list |
 | Memory | Auto-memory, 200-line cap | **Keep** built-in only | No ccxp copy; never a rule source |
 | `/drive` + `/autopilot` task loop | Copilot agent (issue to PR), Kiro specs, Taskmaster, Beads; no full-loop match | **Keep** | The queue, design-score gate and anti-steal claims have no off-the-shelf equal |
@@ -76,7 +77,7 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 | Retro | Scrum.org: human-rejected PR review, deviation rate | **Keep**, add two measures | T20261207-156817 |
 | Cross-profile bus | Channels (push into live session), cross-session messaging, A2A (too heavy) | **Replace if the spike confirms** the transport: channels or cross-session messaging cover one-machine, two-profile use | Spike in T20261207-281855 |
 | CI-failure auto-RCA | gh-aw CI Doctor, Sentry Seer; read-only diagnosis, gate on actionability, cost caps | **Keep**, add scope and cost caps and an evidence rule | T20261207-514966 |
-| Slack alert handling | Claude in Slack, Claude in Slack (S) | **Keep** | Same shape as ours; revisit when Slack channels leave preview |
+| Slack alert handling | Claude in Slack: an `@Claude` mention routes coding work to Claude Code on the web (S, see sources) | **Keep** | Same shape as ours; revisit if Claude in Slack covers alert threads |
 
 ## Recommendations, ranked
 
