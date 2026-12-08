@@ -1,0 +1,53 @@
+name: repo-checks
+permissions:
+  contents: read
+# No path filter: task-file PRs (dev/TODO, dev/JOURNAL) skip the tests workflow
+# (T20261207-272360) but must still be scanned, and a task move can break a
+# skill's ../dev/ link, so the skill ratchets run here too.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  identifier-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: pip install pyyaml
+        shell: bash
+      - name: Internal-identifier scan (all tracked files)
+        # The denylist is injected, never committed: naming the private repos
+        # inside a public repo would defeat the point. Set repo/org secrets
+        # INTERNAL_IDENTIFIERS (comma-separated "term=placeholder" pairs) and
+        # INTERNAL_PRIVATE_REPOS to arm it. UNSET IS A SILENT NO-OP for those
+        # two checks — the structural checks (personal home paths, credential
+        # tokens, private IPs) run either way. This scan shipped with no
+        # secret configured and reported clean for nine days while internal
+        # names sat in the tree; if the summary below says the denylist is
+        # empty, that is what is happening.
+        run: python3 repo-conventions/scripts/lint_identifiers.py --all .
+        shell: bash
+        env:
+          INTERNAL_IDENTIFIERS: ${{ secrets.INTERNAL_IDENTIFIERS }}
+          INTERNAL_PRIVATE_REPOS: ${{ secrets.INTERNAL_PRIVATE_REPOS }}
+  skill-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: pip install pyyaml
+        shell: bash
+      - run: python3 skill-conventions/scripts/test_skill_quality.py -v
+        shell: bash
+      - name: Skill score ratchet (no skill may drop below its baseline)
+        run: python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json
+        shell: bash
+      - name: Skill coverage ratchet (scripts + tests contract; gaps may only shrink)
+        run: python3 skill-conventions/scripts/skill_score.py --coverage --coverage-check dev/quality/skill-coverage-baseline.txt
+        shell: bash
