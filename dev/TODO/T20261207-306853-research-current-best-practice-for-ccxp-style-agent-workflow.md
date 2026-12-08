@@ -1,10 +1,13 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 type: research
 source: owner request via job #1850, 2026-12-08 ("create a new task to research current best practice of doing something similar to what we are doing with ccxp")
 related: E2, E4
 description: Research how others do what ccxp does; keep/simplify/replace/drop table per concept, with follow-up tasks for accepted items
+claimed_by: cc1-50ac6891:da04dbcb2e36e21e
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261207-306853: Research current best practice for a ccxp-style agent workflow
