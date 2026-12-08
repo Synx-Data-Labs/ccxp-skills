@@ -99,3 +99,4 @@ reprioritize.
 - [T20261207-248252](T20261207-248252-ledger-move-to-another-profile-ledger.md): `ledger.sh move <ref> --to-ledger <path>` for cross-profile moves
 - [T20261207-874095](T20261207-874095-lint-ledger-rows-from-the-other-profile.md): Lint ledger rows, threads and decisions whose repo belongs to the other profile (home/work mix-ups, part b)
 - [T20261207-272360](T20261207-272360-faster-bats-ci.md): Faster ccxp-skills bats CI
+- [T20261207-306853](T20261207-306853-research-current-best-practice-for-ccxp-style-agent-workflow.md): Research current best practice for a ccxp-style agent workflow
