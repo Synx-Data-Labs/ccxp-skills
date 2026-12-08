@@ -30,6 +30,9 @@ lint() { python3 "$SCORE" --repo "$FX" --coverage "$@"; }
 USEWHEN="Use when the user explicitly asks to exercise the contract fixture"
 
 @test "the real repo is at or inside its coverage baseline" {
+  # Reads the real dev/TODO and dev/JOURNAL links, so its verdict moves when a task file
+  # moves. CI runs the same check in the repo-checks workflow on every PR (T20261207-272360).
+  [[ -z "${GITHUB_ACTIONS:-}" ]] || skip "covered by repo-checks workflow (Skill coverage ratchet)"
   run python3 "$SCORE" --coverage --coverage-check "$REPO_ROOT/dev/quality/skill-coverage-baseline.txt"
   [ "$status" -eq 0 ]
   [[ "$output" == *"no new ones"* ]]

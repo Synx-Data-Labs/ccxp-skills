@@ -12,8 +12,6 @@ on:
       - '_session/**'
       - '_docs/**'
       - '_repos/**'
-      - 'dev/TODO/**'
-      - 'dev/JOURNAL/**'
       - 'slack/**'
       - 'design-score/**'
       - 'retro/**'
@@ -31,6 +29,7 @@ on:
       - 'autopilot/**'
       - 'tests/**'
       - '.github/workflows/tests.yml'
+      - '.github/scripts/**'
   pull_request:
     paths:
       - 'actions/sync-tasks/**'
@@ -40,8 +39,6 @@ on:
       - '_session/**'
       - '_docs/**'
       - '_repos/**'
-      - 'dev/TODO/**'
-      - 'dev/JOURNAL/**'
       - 'slack/**'
       - 'design-score/**'
       - 'retro/**'
@@ -59,6 +56,7 @@ on:
       - 'autopilot/**'
       - 'tests/**'
       - '.github/workflows/tests.yml'
+      - '.github/scripts/**'
   workflow_dispatch:
 jobs:
   sync-tasks:
@@ -87,40 +85,15 @@ jobs:
         shell: bash
       - run: python3 repo-conventions/scripts/test_lint_identifiers.py -v
         shell: bash
-      - name: Internal-identifier scan (all tracked files)
-        # The denylist is injected, never committed: naming the private repos
-        # inside a public repo would defeat the point. Set repo/org secrets
-        # INTERNAL_IDENTIFIERS (comma-separated "term=placeholder" pairs) and
-        # INTERNAL_PRIVATE_REPOS to arm it. UNSET IS A SILENT NO-OP for those
-        # two checks — the structural checks (personal home paths, credential
-        # tokens, private IPs) run either way. This scan shipped with no
-        # secret configured and reported clean for nine days while internal
-        # names sat in the tree; if the summary below says the denylist is
-        # empty, that is what is happening.
-        run: python3 repo-conventions/scripts/lint_identifiers.py --all .
-        shell: bash
-        env:
-          INTERNAL_IDENTIFIERS: ${{ secrets.INTERNAL_IDENTIFIERS }}
-          INTERNAL_PRIVATE_REPOS: ${{ secrets.INTERNAL_PRIVATE_REPOS }}
-  skill-quality:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
-      - run: pip install pyyaml
-        shell: bash
-      - run: python3 skill-conventions/scripts/test_skill_quality.py -v
-        shell: bash
-      - name: Skill score ratchet (no skill may drop below its baseline)
-        run: python3 skill-conventions/scripts/skill_score.py --check dev/quality/skill-scores.json
-        shell: bash
-      - name: Skill coverage ratchet (scripts + tests contract; gaps may only shrink)
-        run: python3 skill-conventions/scripts/skill_score.py --coverage --coverage-check dev/quality/skill-coverage-baseline.txt
-        shell: bash
   bats:
+    # 4 shards split by .github/scripts/bats-shard.sh (balanced by @test count).
+    # Task-file-only PRs (dev/TODO, dev/JOURNAL) do not trigger this workflow.
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    name: bats (shard ${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Install bats
@@ -135,8 +108,12 @@ jobs:
         with:
           go-version: '1.22'
       - name: Go tests (opt-in gh/git wrapper binary, T20261020-231370)
+        if: matrix.shard == 0
         run: cd _gh/go && go vet ./... && go test ./...
         shell: bash
-      - name: Run bats suite
-        run: bats tests/*.bats _docs/*.bats _slack/*.bats
+      - name: Run bats shard
+        run: |
+          mapfile -t files < <(bash .github/scripts/bats-shard.sh "${{ matrix.shard }}" 4)
+          echo "shard ${{ matrix.shard }}: ${#files[@]} files"
+          bats "${files[@]}"
         shell: bash
