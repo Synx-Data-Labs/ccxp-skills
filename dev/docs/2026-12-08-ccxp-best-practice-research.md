@@ -62,7 +62,7 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 | Dispatcher persona (`ccxp-agent`) | `claude --agent` pins a delegating persona; Deep Agents supervisor returns task ids at once | **Simplify** | The idea is standard; shrink the text (E2) and move reactive rules to hooks. Follow-up T20261207-299714 |
 | Background subagents and `claude --bg` launch | Built-in `--bg`, `--name`, `--agent`, daemon, agent view | **Replace if the spike confirms** the launcher glue (`job-launch.sh`, `job-status.sh`) where native flags suffice | Spike in T20261207-406741 |
 | Job ledger (rows, state) | `claude agents --json` is the supported state read | **Replace if the spike confirms** job state; **keep** only owner-facing fields the built-in lacks (task id, thread) | T20261207-406741 |
-| Threads (owner-facing topic with one open question) | Copilot mission control (Agent HQ page above), Deep Agents task records have no owner-question concept | **Simplify** | Fold into the ledger row once state is native; decide in T20261207-406741 |
+| Threads (owner-facing topic with one open question) | Copilot Agent HQ, Deep Agents task records have no owner-question concept | **Simplify** | Fold into the ledger row once state is native; decide in T20261207-406741 |
 | HUD | Agent view dashboard and footer count | **Replace if the spike confirms** the job cells; **keep** ccxp-specific cells (KPI, bus) | T20261207-406741 |
 | Context briefings per job | `SessionStart` `additionalContext`, `--agent`, subagent `memory:` | **Simplify** | Inject through a hook instead of a hand-built file path | T20261207-299714 |
 | Decisions log (`d<n>`) | ADRs, CLAUDE.md and `.claude/rules/`, Letta archival tier | **Keep**, shrink | Only cross-task rules stay; task-scoped ones live in the task design. Already E4 |
@@ -76,11 +76,11 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 | Retro | Scrum.org: human-rejected PR review, deviation rate | **Keep**, add two measures | T20261207-156817 |
 | Cross-profile bus | Channels (push into live session), cross-session messaging, A2A (too heavy) | **Replace if the spike confirms** the transport: channels or cross-session messaging cover one-machine, two-profile use | Spike in T20261207-281855 |
 | CI-failure auto-RCA | gh-aw CI Doctor, Sentry Seer; read-only diagnosis, gate on actionability, cost caps | **Keep**, add scope and cost caps and an evidence rule | T20261207-514966 |
-| Slack alert handling | Claude in Slack, Seer autofix in Slack (beta, Seer page above, S) | **Keep** | Same shape as ours; revisit when Slack channels leave preview |
+| Slack alert handling | Claude in Slack, Claude in Slack (S) | **Keep** | Same shape as ours; revisit when Slack channels leave preview |
 
 ## Recommendations, ranked
 
-- 1. Replace job state with `claude agents --json` (ledger and HUD job cells). Removes the most custom state; the API is the supported read. Epic E2. Task T20261207-406741.
+- 1. Spike replacing job state with `claude agents --json` (ledger and HUD job cells). Removes the most custom state; the API is the supported read. Epic E2. Task T20261207-406741.
 - 2. Move reactive persona rules to hooks (`SessionStart` briefing and resume, `Notification` for finished and blocked jobs). Cuts persona bytes without losing behaviour. Epic E2. Task T20261207-299714.
 - 3. Spike cloud or desktop scheduled tasks as the routine wake. Task T20261207-321460.
 - 4. Spike channels or cross-session messaging for the bus. Task T20261207-281855.
