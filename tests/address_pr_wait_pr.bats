@@ -164,6 +164,23 @@ advance_main() { # advance_main <file> <content...>: commit on origin/main from 
   git merge-base --is-ancestor origin/main HEAD; [ -z "$(git status --porcelain)" ]
 }
 
+@test "rebase-pr: a task the PR closed (removed from queue.md) stays closed after the 3-way resolution" {
+  mkrepo; printf -- '- [T3](c.md): three\n' >> dev/TODO/queue.md; git commit -qam t3; git push -q origin pr:main
+  git fetch -q origin; git reset -q --hard origin/main; git checkout -q -B pr
+  sed -i.bak '/^- \[T3\]/d' dev/TODO/queue.md; rm -f dev/TODO/queue.md.bak; git commit -qam close3
+  advance_main dev/TODO/queue.md '- [T4](d.md): four'
+  run bash "$REBASE"; [ "$status" -eq 0 ]; [ "$output" = rebased-queue ]
+  ! grep -q '^- \[T3\]' dev/TODO/queue.md; grep -q '^- \[T4\]' dev/TODO/queue.md; grep -q '^- \[T1\]' dev/TODO/queue.md
+}
+
+@test "rebase-pr: a setext underline outside the conflict survives the queue resolution" {
+  mkrepo; printf 'Title\n=======\n' >> dev/TODO/queue.md; git commit -qam setext; git push -q origin pr:main
+  git fetch -q origin; git reset -q --hard origin/main; git checkout -q -B pr
+  echo '- [T2](b.md): two' >> dev/TODO/queue.md; git commit -qam q2
+  advance_main dev/TODO/queue.md '- [T3](c.md): three'
+  run bash "$REBASE"; [ "$status" -eq 0 ]; grep -q '^=======$' dev/TODO/queue.md
+}
+
 @test "rebase-pr: a conflict in any other file aborts with exit 20 and restores the branch" {
   mkrepo; echo mine >> f.txt; git commit -qam mine; before="$(git rev-parse HEAD)"
   advance_main f.txt theirs

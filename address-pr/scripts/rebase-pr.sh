@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rebase-pr.sh [base-branch] — rebase the checked-out PR branch onto origin/<base> (default main).
 # For a DIRTY PR (wait-pr.sh exit 14). Conflicts confined to the queue bookkeeping file
-# (dev/TODO/queue.md) are resolved mechanically: keep both sides, drop duplicate task lines.
+# (dev/TODO/queue.md) are resolved mechanically by a line-level 3-way merge (see resolve-queue).
 # Any other conflicted file aborts the rebase and exits 20 (caller: NEEDS INPUT with the file list).
 # It never pushes: after exit 0 run `fresh-base.sh check` / tests, then `git push --force-with-lease`.
 #
@@ -15,15 +15,26 @@ set -uo pipefail
 
 BOOKKEEPING="dev/TODO/queue.md"
 
-# Keep both sides of every conflict region and drop repeated task lines ("- [T..." entries),
-# preserving first occurrence order. Non-task lines are never deduplicated.
+# 3-way merge of the queue by lines, using the index stages of the conflicted file
+# (1 = base, 2 = origin/<base> side, 3 = this PR's commit): start from origin's queue, drop
+# lines the PR deleted (in base, not in the PR), append lines the PR added (in the PR, not in
+# base, not already in origin). A task the PR closed therefore stays closed.
 resolve-queue() {
-  local f="$1" tmp
-  tmp="$(mktemp)" || return 1
-  grep -v -e '^<<<<<<< ' -e '^=======$' -e '^>>>>>>> ' "$f" \
-    | awk '/^- \[T[0-9]/ { if (seen[$0]++) next } { print }' > "$tmp" && cat "$tmp" > "$f"
-  local rc=$?
-  rm -f "$tmp"
+  local f="$1" d rc
+  d="$(mktemp -d)" || return 1
+  git show ":1:$f" > "$d/base" 2>/dev/null || : > "$d/base"
+  if ! git show ":2:$f" > "$d/ours" 2>/dev/null || ! git show ":3:$f" > "$d/theirs" 2>/dev/null; then
+    rm -rf "$d"; return 1
+  fi
+  awk '
+    w == 1 { base[$0] = 1; next }
+    w == 2 { theirs[$0] = 1; next }
+    w == 3 { ours[$0] = 1; if ($0 != "" && ($0 in base) && !($0 in theirs)) next; print; next }
+    { if ($0 != "" && !($0 in base) && !($0 in ours)) print }
+  ' w=1 "$d/base" w=2 "$d/theirs" w=3 "$d/ours" w=4 "$d/theirs" > "$d/out"
+  rc=$?
+  [ "$rc" -eq 0 ] && cat "$d/out" > "$f"
+  rm -rf "$d"
   return $rc
 }
 
@@ -50,7 +61,7 @@ rebase-pr() {
       echo "rebase-pr.sh: rebase stopped without a resolvable conflict" >&2; return 3
     fi
     for f in $conflicted; do
-      resolve-queue "$f" && git add "$f" || { git rebase --abort >/dev/null 2>&1; return 3; }
+      if ! resolve-queue "$f" || ! git add "$f"; then git rebase --abort >/dev/null 2>&1; return 3; fi
     done
     used_queue=1
     GIT_EDITOR=true git rebase --continue >/dev/null 2>&1 || true

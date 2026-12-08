@@ -9,7 +9,7 @@
 #   14  conflict           mergeStateStatus DIRTY: rebase (rebase-pr.sh), push, wait again
 #   13  checks-failed      a check failed/cancelled/timed out: fix (§2.c), push, wait again
 #   10  green-not-merged   checks green and the PR is mergeable: run merge.sh now
-#   15  blocked-approval   checks green but approval/review is missing (REVIEW_REQUIRED, BLOCKED)
+#   15  blocked-approval   checks green but approval is missing (REVIEW_REQUIRED, CHANGES_REQUESTED, BLOCKED)
 #   16  behind             head is BEHIND the base branch: rebase, push, wait again
 #   11  still-pending      checks still running when TRIES ran out: call again (bounded by deadline)
 #   17  budget-exhausted   WAIT_PR_DEADLINE passed while still pending: stop with NEEDS INPUT/STUCK
