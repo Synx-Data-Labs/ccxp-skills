@@ -1,11 +1,11 @@
 ---
-status: In Progress
+status: Done
 estimation: 1
 source: owner approval ("file it"), job 1836, 2026-12-07
 type: bug
 description: CI and merge waits stall silently; the wait helper must re-check the PR and exit with a distinct code per outcome
-claimed_by: cc1-50ac6891:861a18455a657190
-claimed_role: interactive
+claimed_by:
+claimed_role:
 scheduled: 2026-12-07
 ---
 
@@ -26,3 +26,20 @@ scheduled: 2026-12-07
   - A DIRTY PR is rebased onto origin/main by the job; conflicts only in task/queue bookkeeping files resolve mechanically, anything else is `NEEDS INPUT`.
   - Deterministic bats tests for the outcome mapping with a stubbed `gh` (no network).
 - Do not touch `hud/scripts/ledger.sh` (other jobs edit it).
+
+## Closed (2026-12-07)
+
+- Shipped in this PR (impl and close in one PR; design was the task's Problem section, approved in conversation by the owner's "file it").
+- `address-pr/scripts/wait-pr.sh`: bounded poll, then re-reads the PR; distinct exits for merged, green-not-merged, checks-failed, conflict, behind, blocked-approval, still-pending, budget-exhausted, unreadable.
+- `address-pr/scripts/rebase-pr.sh`: rebases a DIRTY PR onto origin/main; resolves a `dev/TODO/queue.md`-only conflict mechanically, any other file is exit 20 (`NEEDS INPUT`).
+- `address-pr/SKILL.md` (§2.b, §2.c, §3.3) and `drive/SKILL.md` (Phase 5, Important Notes): act on the exit in the same turn; never end a turn waiting on a notification; a spent budget is `NEEDS INPUT` / `STUCK`.
+- Tests: `tests/address_pr_wait_pr.bats` (24 cases, stubbed `gh` and local git repos, no network).
+- Not done: `wait-merged.sh` keeps its old contract; `merge.sh --auto` still returns before the merge, callers follow it with `wait-pr.sh`.
+- Quality probe: skipped (shell and docs only, no scanner configured).
+
+## Skills invoked
+
+- TDD (`superpowers:test-driven-development`): no, tests written alongside the script in the same pass
+- Verification (`superpowers:verification-before-completion`): yes, bats run before commit
+- Systematic debugging (`superpowers:systematic-debugging`): no, did not get stuck
+- Receiving code review (`superpowers:receiving-code-review`): see PR comments
