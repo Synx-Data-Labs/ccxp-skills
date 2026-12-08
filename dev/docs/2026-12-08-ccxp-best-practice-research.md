@@ -4,7 +4,7 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 
 ## Bottom line
 
-- Claude Code now ships built-ins for the dispatcher, job and HUD parts of ccxp: `claude --agent`, `claude --bg`, `claude agents --json`, hooks, scheduled tasks and channels. ccxp should stop keeping its own copy of any state or mechanism a built-in covers.
+- Claude Code now ships built-ins for the dispatcher, job and HUD parts of ccxp: `claude --agent`, `claude --bg`, `claude agents --json`, hooks, scheduled tasks and channels. ccxp should stop keeping its own copy of any state or mechanism a built-in covers, once a spike confirms the built-in (several are previews or were read as search summaries only).
 - What stays ccxp-specific: the task queue with claims and merge gates (`/drive`, `/address-pr`), the decisions log, and CI auto-RCA. No off-the-shelf tool covers the whole loop; the field matches pieces only.
 - Direction for the owner's KISS goal: fewer concepts, by replacing four (job ledger state, HUD state, routines wake, bus transport) after a spike each, and by moving persona prose into hooks.
 
@@ -60,10 +60,10 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 | ccxp concept | What others do | Verdict | Reason and next step |
 |---|---|---|---|
 | Dispatcher persona (`ccxp-agent`) | `claude --agent` pins a delegating persona; Deep Agents supervisor returns task ids at once | **Simplify** | The idea is standard; shrink the text (E2) and move reactive rules to hooks. Follow-up T20261207-299714 |
-| Background subagents and `claude --bg` launch | Built-in `--bg`, `--name`, `--agent`, daemon, agent view | **Replace** the launcher glue (`job-launch.sh`, `job-status.sh`) where native flags suffice | Spike in T20261207-406741 |
-| Job ledger (rows, state) | `claude agents --json` is the supported state read | **Replace** job state; **keep** only owner-facing fields the built-in lacks (task id, thread) | T20261207-406741 |
-| Threads (owner-facing topic with one open question) | Copilot mission control, Deep Agents task records have no owner-question concept | **Simplify** | Fold into the ledger row once state is native; decide in T20261207-406741 |
-| HUD | Agent view dashboard and footer count | **Replace** the job cells; **keep** ccxp-specific cells (KPI, bus) | T20261207-406741 |
+| Background subagents and `claude --bg` launch | Built-in `--bg`, `--name`, `--agent`, daemon, agent view | **Replace if the spike confirms** the launcher glue (`job-launch.sh`, `job-status.sh`) where native flags suffice | Spike in T20261207-406741 |
+| Job ledger (rows, state) | `claude agents --json` is the supported state read | **Replace if the spike confirms** job state; **keep** only owner-facing fields the built-in lacks (task id, thread) | T20261207-406741 |
+| Threads (owner-facing topic with one open question) | Copilot mission control (Agent HQ page above), Deep Agents task records have no owner-question concept | **Simplify** | Fold into the ledger row once state is native; decide in T20261207-406741 |
+| HUD | Agent view dashboard and footer count | **Replace if the spike confirms** the job cells; **keep** ccxp-specific cells (KPI, bus) | T20261207-406741 |
 | Context briefings per job | `SessionStart` `additionalContext`, `--agent`, subagent `memory:` | **Simplify** | Inject through a hook instead of a hand-built file path | T20261207-299714 |
 | Decisions log (`d<n>`) | ADRs, CLAUDE.md and `.claude/rules/`, Letta archival tier | **Keep**, shrink | Only cross-task rules stay; task-scoped ones live in the task design. Already E4 |
 | Terms glossary | Same layers as rules | **Keep** as is | Already one lookup in layers; no third list |
@@ -72,11 +72,11 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 | Claims | Beads leases; worktree per agent; no standard | **Keep**, add lease expiry check | Claim reclaim sweep exists; verify it covers a dead session. Minor, rolled into the consent task below |
 | Merge gates and `/address-pr` | Copilot: requester cannot approve; extra approval; human click for workflows | **Keep** | Already stricter than the field; same principle |
 | Consent and authorization list | Permission modes; deny-always rules; auto-mode classifier | **Simplify** | Express standing allow/deny as Claude Code permission rules where possible. T20261207-304946 |
-| Routines (standup, IPM, retro, nightly, support) | Cloud routines, desktop scheduled tasks, Cursor Automations, Actions cron | **Replace** the wake-driven scheduler after a spike; **keep** the routine content | T20261207-321460 |
+| Routines (standup, IPM, retro, nightly, support) | Cloud routines, desktop scheduled tasks, Cursor Automations, Actions cron | **Replace if the spike confirms** the wake-driven scheduler; **keep** the routine content | T20261207-321460 |
 | Retro | Scrum.org: human-rejected PR review, deviation rate | **Keep**, add two measures | T20261207-156817 |
-| Cross-profile bus | Channels (push into live session), cross-session messaging, A2A (too heavy) | **Replace** the transport if channels or cross-session messaging cover one-machine, two-profile use | Spike in T20261207-281855 |
+| Cross-profile bus | Channels (push into live session), cross-session messaging, A2A (too heavy) | **Replace if the spike confirms** the transport: channels or cross-session messaging cover one-machine, two-profile use | Spike in T20261207-281855 |
 | CI-failure auto-RCA | gh-aw CI Doctor, Sentry Seer; read-only diagnosis, gate on actionability, cost caps | **Keep**, add scope and cost caps and an evidence rule | T20261207-514966 |
-| Slack alert handling | Claude in Slack, Seer in Slack (beta) | **Keep** | Same shape as ours; revisit when Slack channels leave preview |
+| Slack alert handling | Claude in Slack, Seer autofix in Slack (beta, Seer page above, S) | **Keep** | Same shape as ours; revisit when Slack channels leave preview |
 
 ## Recommendations, ranked
 
@@ -92,10 +92,10 @@ Task: T20261207-306853. All sources accessed 2026-12-08. Evidence level per clai
 
 - A2A and Mem0: heavier than needed for a one-machine, one-owner workflow.
 - Beads or Taskmaster as the queue: the markdown task files plus claims already work and are reviewed through PRs; a database store would add a concept.
-- Agent teams: experimental, off by default, no worktree isolation.
+- Agent teams: experimental and off by default (S); one source says teammates are not worktree-isolated (S, unconfirmed).
 
 ## Caveats
 
 - Most vendor pages for scheduled tasks, auto mode, Codex, Cursor and Copilot agent management were read as search summaries only; confirm on the primary page before building on any of them.
 - Several Claude Code features are research previews; each follow-up must check the current docs first.
-- Devin, Jules, Aider, OpenHands, CrewAI, PagerDuty and Dependabot were not verified.
+- Devin, Jules, Aider, OpenHands, CrewAI, PagerDuty and Dependabot/Renovate were not verified and are not covered by this report.
