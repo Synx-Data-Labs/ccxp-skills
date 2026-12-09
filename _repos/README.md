@@ -27,11 +27,16 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - Paths must be a registered repo (or one of its worktrees or subfolders); `--any` accepts any git work tree. The `$PWD` fallback needs `dev/TODO/` unless `--any`.
   - Exit: 0 one repo | 2 usage or not in a git repo | 3 ambiguous (candidate lines on stdout) | 4 no match | 5 refused | 6 malformed registry.
   - Never mutates and never `cd`s.
-- `bash _repos/repos.sh switch <query>`
-  - Resolves like above and prints the line for the user to type: `/cd <path>` when Claude Code is 2.1.246 or newer (`claude --version`), otherwise `cd <path> && claude`; copies it with `pbcopy` when present.
-  - The `/cd` line is printed only for plain paths (letters, digits, `._/+@:-`; double-quoted when it has a space); any other path gets the `cd` form alone.
-  - `claude --version` reports the installed binary, which can be newer than the running session; if `/cd` is unknown, use the `cd ... && claude` form.
-  - It cannot switch for the user (`/cd` is not model-invocable) and never changes directory itself.
+- `bash _repos/repos.sh switch [<query>|--clear]`
+  - Resolves like above and writes the **active repo** pointer; prints `Active repo: <path>`. Never changes directory, never checks out or fetches.
+  - No query or `--clear`: removes the pointer. Naming the cwd repo also removes it (that is the default).
+- `bash _repos/repos.sh active`: prints the pointer, or `none`.
+- `_repos/active.sh` (`get | set <path> | clear | file`, sourceable): the one reader/writer of the pointer.
+  - File: `${CCXP_ACTIVE_REPO_FILE:-<profile dir>/state/ccxp-active-repo}`, one absolute path, mode 600, written with temp + mv.
+  - `active-get` exits 0 (valid), 1 (none), 3 (stale: folder gone or no longer a repo with `dev/TODO/`; ignored with a note).
+  - `active-queue-dir` is what read-only backlog scripts call: the pointer when it names a repo other than the cwd's, else `.`.
+  - Followers: `todo-list.sh`, `todo-next.sh` (interactive only), `queue-op.sh` (`--dry-run` only; a real write exits 5), `hud-data.sh` (queue cell).
+  - Not followers by design: anything that claims, writes or commits (`/drive`, `/autopilot`, `/todo sweep`, `/claim`).
 
 ## Files
 

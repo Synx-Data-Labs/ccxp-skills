@@ -8,7 +8,10 @@
 #   queue-op.sh top     [--repo DIR] [--dry-run] [--before T<id>] T<id>...
 #   queue-op.sh bottom  [--repo DIR] [--dry-run] T<id>...
 #
-# --repo DIR (default .) holds dev/TODO/. Every id must resolve to exactly one
+# --repo DIR (default: the active-repo pointer of `/repo switch` when it names a
+# repo other than the cwd's, else .) holds dev/TODO/. A pointer-derived repo is
+# lookup-only: --dry-run works, a real write exits 5 (mutate another clone only
+# from a fresh clone, or name it with an explicit --repo). Every id must resolve to exactly one
 # dev/TODO/T<id>-*.md BEFORE queue.md is touched; any failure leaves it as it was.
 #   stage   adds missing ids: appended, or immediately before the frontmost queued
 #           task it blocks (its own `blocks:`, or that task's `status: Blocked by`).
@@ -25,12 +28,14 @@
 # to land.sh). Prose diagnostics go to stderr.
 # Exit: 0 ok, 1 unresolvable id / --before target not queued, 2 usage,
 # 3 stage had nothing to add, 4 blocker cycle, chain over 10 hops, or the
-# --before target inside the expanded list.
+# --before target inside the expanded list, 5 write refused for a pointer-derived repo.
 set -euo pipefail
 
 QO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./queue.sh
 source "$QO_DIR/queue.sh"
+# shellcheck source=../_repos/active.sh
+source "$QO_DIR/../_repos/active.sh"
 
 QO_ID_RE='T[0-9]+-[0-9]+'
 QO_TAB=$'\t'
@@ -212,7 +217,7 @@ function queue_op_main() {
   [ $# -gt 0 ] || qo_usage
   shift
   case "$verb" in stage|top|bottom) ;; *) qo_usage ;; esac
-  REPO="." BEFORE=""
+  REPO="" BEFORE=""
   while [ $# -gt 0 ]; do
     arg="$1"
     case "$arg" in
@@ -230,6 +235,15 @@ function queue_op_main() {
     esac
   done
   [ ${#IDS[@]} -gt 0 ] || qo_usage
+  if [ -z "$REPO" ]; then
+    REPO="$(active-queue-dir)"
+    if [ "$REPO" != "." ]; then
+      printf 'queue-op.sh: using the active repo %s (/repo switch)\n' "$REPO" >&2
+      [ "$DRY" = 1 ] || qo_die 5 "the active repo $REPO is read-only here: use --dry-run, or run /repo switch --clear and work from that repo's own fresh clone"
+    else
+      REPO="."
+    fi
+  fi
   [ -d "$REPO" ] || qo_die 2 "no such directory: $REPO"
   REPO="$(cd "$REPO" && pwd)"
 

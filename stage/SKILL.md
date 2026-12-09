@@ -22,6 +22,8 @@ One or more `T<id>`s, space-separated. Each must match an existing file
 `dev/TODO/T<id>-*.md` in the current working repo (the same repo whose
 `dev/TODO/queue.md` will be updated).
 
+**Active repo (`/repo switch`).** With an active-repo pointer set, a bare `stage.sh` run resolves ids in that clone and only `--dry-run` works there; a real write exits 5 ("read-only"). To change another repo's queue, work from a fresh clone of it, or pass `--repo <path>` explicitly. Never `cd` or check out to get around it.
+
 ## Behavior
 
 ### 1. Run the script

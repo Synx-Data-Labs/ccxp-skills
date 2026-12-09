@@ -84,6 +84,10 @@ Start from the canonical scaffold: [`repo-conventions/templates/task.md`](../rep
 
 If `$ARGUMENTS` is empty, default to `list`.
 
+## Active repo (`/repo switch`)
+
+`list` and `next` read the backlog of the active-repo pointer when one is set (`_repos/active.sh`; stderr names it), else the current repo. `TODO_QUEUE_DIR` overrides it. `next` with `--skip-gated`, `--check`, `--ids`, `--tier` or `--exclude` (what `/drive` and `/autopilot` call) and `sweep` always use the current repo: they claim and write there.
+
 ## Workflow: `list`
 
 Run `bash <skills-root>/todo/scripts/todo-list.sh` and print its output verbatim — this

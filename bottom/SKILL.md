@@ -20,6 +20,8 @@ One or more `T<id>`s, space-separated. `/bottom T<id1> T<id2> T<id3>` moves
 **first-listed wins the very bottom.** (Same "first argument wins the
 extreme slot" contract as `/top`, just the opposite slot.)
 
+**Active repo (`/repo switch`).** With an active-repo pointer set, a bare `bottom.sh` run resolves ids in that clone and only `--dry-run` works there; a real write exits 5 ("read-only"). To change another repo's queue, work from a fresh clone of it, or pass `--repo <path>` explicitly. Never `cd` or check out to get around it.
+
 ## Behavior
 
 ### 1. Resolve each task

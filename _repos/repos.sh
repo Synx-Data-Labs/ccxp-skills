@@ -9,7 +9,8 @@
 #   repos.sh list [--json] [--fresh]
 #   repos.sh paths
 #   repos.sh resolve [query] [--any]    (exit 0 one | 2 usage | 3 ambiguous | 4 none | 5 refused | 6 malformed)
-#   repos.sh switch <query>             prints the /cd line to type; never changes directory
+#   repos.sh switch [<query>|--clear]   set (or clear) the active-repo pointer; never changes directory
+#   repos.sh active                     show the pointer
 #
 # Files (both honour CLAUDE_CONFIG_DIR, default ~/.claude):
 #   ccxp-repos.json         registry {roots, exclude, repos}; hand-edit `aliases`
@@ -30,6 +31,8 @@ REPOS_DEFAULT_DEPTH=2   # 1 level of children + the owner/repo container level
 
 # shellcheck source=/dev/null
 source "$(dirname -- "${BASH_SOURCE[0]}")/resolve.sh"
+# shellcheck source=/dev/null
+source "$(dirname -- "${BASH_SOURCE[0]}")/active.sh"
 
 function repos-die() { printf 'repos: %s\n' "$*" >&2; return "${REPOS_RC:-2}"; }
 
@@ -519,6 +522,7 @@ function repos-list() {
       printf 'Current repo: %s (not in the registry; run /repo scan)\n' "$(repos-short "$cur")"
     fi
   fi
+  if active-get >/dev/null 2>&1; then repos-active; fi
   return 0
 }
 
@@ -549,42 +553,18 @@ function repos-paths() {
 
 # --- resolve / switch (PR 2) ----------------------------------------------
 
-# repos-claude-version — first N.N.N of $CCXP_CLAUDE_VERSION (tests) or
-# `claude --version`; empty when it cannot be determined.
-function repos-claude-version() {
-  local raw="${CCXP_CLAUDE_VERSION:-}"
-  if [ -z "$raw" ] && command -v claude >/dev/null 2>&1; then
-    raw="$(claude --version 2>/dev/null || true)"
-  fi
-  printf '%s\n' "$raw" | head -n1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true
-}
-
-# repos-version-ge <a> <b> — 0 when dotted version a >= b (integer compare).
-function repos-version-ge() {
-  local IFS=. i x y
-  local -a a b
-  read -r -a a <<<"$1"
-  read -r -a b <<<"$2"
-  for i in 0 1 2; do
-    x="${a[$i]:-0}"; y="${b[$i]:-0}"
-    if [ "$x" -gt "$y" ]; then return 0; fi
-    if [ "$x" -lt "$y" ]; then return 1; fi
-  done
-  return 0
-}
-
-# repos-cd-capable — 0 when the running Claude Code is known to have /cd.
-function repos-cd-capable() {
-  local v
-  v="$(repos-claude-version)"
-  [ -n "$v" ] && repos-version-ge "$v" "2.1.246"
-}
-
-# repos-switch <query> — resolve and print the line the user types. It never
-# changes directory itself (/cd is not model-invocable).
+# repos-switch [<query> | --clear] — point ccxp's backlog/queue lookups at another
+# clone (T20261209-117117). It never changes directory and never touches the
+# repo: the only write is the pointer file (_repos/active.sh). No query or
+# --clear resets to the cwd repo; naming the cwd repo also resets (it is the default).
 function repos-switch() {
-  local q="$*" out rc=0 path primary fallback copied=""
-  if [ -z "$q" ]; then repos-die "switch: give a repo name"; return 2; fi
+  local q="$*" out rc=0 path top
+  if [ -z "$q" ] || [ "$q" = "--clear" ]; then
+    active-clear
+    top="$(repos-toplevel)"
+    printf 'Active repo cleared; lookups use the current repo%s.\n' "${top:+ ($top)}"
+    return 0
+  fi
   out="$(repo-resolve --repo "$q")" || rc=$?
   if [ "$rc" -eq 3 ]; then
     local cp cn cs f
@@ -598,39 +578,26 @@ function repos-switch() {
   if [ "$rc" -ne 0 ]; then return "$rc"; fi
   path="$out"
   if [ "$path" = "$(repos-toplevel)" ]; then
-    printf 'Already in %s.\n' "$path"
+    active-clear
+    printf 'Already in %s; the active repo pointer is cleared (lookups use this repo).\n' "$path"
     return 0
   fi
-  fallback="$(printf 'cd %q && claude' "$path")"
-  # The /cd line is printed only for paths whose quoting is unambiguous: bare
-  # when plain, double-quoted when the only extra character is a space; any
-  # other special character gets the cd fallback alone.
-  local capable=0 slash_ok=1
-  if repos-cd-capable; then capable=1; fi
-  if [[ ! "$path" =~ ^[A-Za-z0-9._/+@:\ -]+$ ]]; then slash_ok=0; fi
-  if [ "$capable" = 1 ] && [ "$slash_ok" = 1 ]; then
-    case "$path" in
-      *" "*) primary="/cd \"$path\"" ;;
-      *) primary="/cd $path" ;;
-    esac
+  active-set "$path" || return $?
+  printf 'Active repo: %s\n' "$path"
+  printf 'Backlog and queue lookups (HUD queue cell, /todo list and next, /stage, /top and /bottom dry runs, the dispatcher) now read it. The working directory did not change; nothing was checked out. /repo switch --clear resets.\n'
+}
+
+# repos-active — show the pointer (bare /repo also ends its list with it).
+function repos-active() {
+  local p rc=0 top
+  p="$(active-get)" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    printf 'Active repo: %s\n' "$p"
   else
-    primary="$fallback"
+    top="$(repos-toplevel)"
+    printf 'Active repo: none (lookups use the current repo%s)\n' "${top:+ $top}"
   fi
-  printf '%s\n' "$primary"
-  if [ "$capable" = 1 ] && [ "$slash_ok" = 1 ]; then
-    case "$path" in *" "*) printf '%s\n' "$fallback" ;; esac
-  fi
-  if [ -z "${CCXP_NO_CLIPBOARD:-}" ] && command -v pbcopy >/dev/null 2>&1; then
-    if printf '%s' "$primary" | pbcopy 2>/dev/null; then copied=1; fi
-  fi
-  if [ -n "$copied" ]; then printf '(copied to the clipboard)\n'; fi
-  if [ "$capable" = 1 ] && [ "$slash_ok" = 1 ]; then
-    printf 'Type it yourself; I cannot run /cd. Earlier assumptions in this conversation may be about the other repo.\n'
-  elif [ "$capable" = 1 ]; then
-    printf 'The path has special characters, so only the cd form is shown (the conversation is not kept).\n'
-  else
-    printf 'Claude Code below 2.1.246 or version unknown: run this in a new shell (the conversation is not kept).\n'
-  fi
+  return 0
 }
 
 # repos-resolve-cmd [query] [--any] — CLI over repo-resolve (query = --repo).
@@ -653,7 +620,8 @@ Usage:
   repos.sh list [--json] [--fresh]
   repos.sh paths
   repos.sh resolve [query] [--any]
-  repos.sh switch <query>
+  repos.sh switch [<query>|--clear]
+  repos.sh active
 EOF
 }
 
@@ -667,6 +635,7 @@ function repos-main() {
     paths) repos-paths "$@" ;;
     resolve) repos-resolve-cmd "$@" ;;
     switch) repos-switch "$@" ;;
+    active) repos-active ;;
     ""|-h|--help|help) repos-usage ;;
     *) repos-usage >&2; return 2 ;;
   esac
