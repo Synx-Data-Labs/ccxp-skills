@@ -34,7 +34,8 @@ TODO_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./_lib.sh
 source "$TODO_SCRIPTS_DIR/_lib.sh"
 
-TODO_QUEUE_DIR="${TODO_QUEUE_DIR:-.}"
+TODO_QUEUE_DIR_EXPLICIT="${TODO_QUEUE_DIR:-}"
+TODO_QUEUE_DIR="$(todo-default-queue-dir)"
 QUEUE_FILE="$TODO_QUEUE_DIR/dev/TODO/queue.md"
 
 function todo-next-main() {
@@ -53,6 +54,14 @@ function todo-next-main() {
     esac
     shift
   done
+  # /drive and /autopilot pick work with these flags and then claim it in their own
+  # clone: they must never see another repo's backlog, so the active-repo pointer
+  # (/repo switch) applies to interactive `/todo next` only.
+  if [ -z "${TODO_QUEUE_DIR_EXPLICIT:-}" ] && [ "$TODO_QUEUE_DIR" != "." ] \
+     && { [ "$skip_gated" = 1 ] || [ "$check" = 1 ] || [ "$ids" = 1 ] || [ -n "$tiers" ] || [ -n "$exclude" ]; }; then
+    TODO_QUEUE_DIR="."; QUEUE_FILE="./dev/TODO/queue.md"
+  fi
+  [ "$TODO_QUEUE_DIR" = "." ] || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$TODO_QUEUE_DIR" >&2
   if [ ! -f "$QUEUE_FILE" ]; then
     [ "$check" = 1 ] && return 1
     printf 'No dev/TODO/queue.md found at %s\n' "$QUEUE_FILE"

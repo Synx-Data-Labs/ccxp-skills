@@ -137,7 +137,8 @@ function todo-claim-state() {
     return 0
   fi
   local line status claimed_by
-  line="$(bash "$repo_root/_session/task_claim.sh" read "$id" 2>/dev/null || true)"
+  # Read the claim from the backlog's own dev/TODO (the pointed-at clone, or ".").
+  line="$(TASK_CLAIM_DIR="${TASK_CLAIM_DIR:-${TODO_QUEUE_DIR:-.}/dev/TODO}" bash "$repo_root/_session/task_claim.sh" read "$id" 2>/dev/null || true)"
   status="${line%%$'\t'*}"
   if [ "$line" = "$status" ]; then
     claimed_by=""
@@ -182,6 +183,17 @@ print((d - datetime.timedelta(days=d.weekday())).isoformat())
 # _session/task_claim.sh, dev/TODO/, etc. relative to the *sourcing* script,
 # not the caller's own cwd.
 TODO_LIB_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+# Read-only backlog scripts (list, next, query) default their repo root to the
+# active-repo pointer of `/repo switch` (T20261209-117117) instead of ".". An
+# explicit TODO_QUEUE_DIR wins; no or stale pointer = ".". Mutating scripts
+# (sweep, deps) deliberately do not use this.
+# shellcheck source=../../_repos/active.sh
+source "$TODO_LIB_REPO_ROOT/_repos/active.sh"
+function todo-default-queue-dir() {
+  if [ -n "${TODO_QUEUE_DIR:-}" ]; then printf '%s\n' "$TODO_QUEUE_DIR"; return 0; fi
+  active-queue-dir
+}
 
 # Normalised frontmatter `type:` (lowercase; quotes, trailing comment and CR
 # stripped), matching what lint_tasks.py accepts.

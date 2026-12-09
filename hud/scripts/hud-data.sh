@@ -24,7 +24,7 @@
 #    "ap_config": null | {"max_dop","reserved_slots","source","file"},   # the autopilot's EFFECTIVE settings (autopilot-state.sh config-show --json via sl-autopilot-config, cached per repo): null unless the autopilot is on/paused or dev/.autopilot-config.json exists; reserved_slots is null when the autopilot script does not report it; source = override|default; file = the config file exists
 #    "ledger": null | {"running":[{"job","title"}],"lifetime_jobs","parked":[{"id"}],
 #                      "next_job","updated_at"},   # ledger.sh file
-#    "queue": null | {"total","ready","blocked","epic","claimed","apholds"[,"source","branch"|"fallback"]},
+#    "queue": null | {"total","ready","blocked","epic","claimed","apholds"[,"source","branch"|"fallback"][,"active_repo"]},   # active_repo (a name) is set when /repo switch points the cell at another clone
 #                         # dev/TODO/queue.md breakdown (sl-queue-json in hud-lib.sh: buckets sum to total); null without a queue.
 #                         # `source`/`branch` unless stdin `queue_source` is "working-tree" (opt-in): read from origin/<branch>
 #                         # (git object reads, no checkout); `source:"working-tree",fallback:true` when origin/<default> was unavailable
@@ -56,6 +56,8 @@ _HD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_HD_DIR/hud-behind.sh"
 # shellcheck source=hud-queue-hwm.sh
 . "$_HD_DIR/hud-queue-hwm.sh"
+# shellcheck source=../../_repos/active.sh
+[ -r "$_HD_DIR/../../_repos/active.sh" ] && . "$_HD_DIR/../../_repos/active.sh"
 # shellcheck source=hud-nightly.sh
 . "$_HD_DIR/hud-nightly.sh"
 # shellcheck source=hud-issues.sh
@@ -114,8 +116,19 @@ hud-data() {
   local ledger; ledger=$(sl-ledger-json)
   [ -n "$ledger" ] || ledger="null"
 
-  local queue; queue=$(sl-queue-json "$repo_root" "$queue_source" 2>/dev/null) || queue=""
+  # The queue cell follows the active-repo pointer of `/repo switch` (T20261209-117117):
+  # read-only, same lookup as for the cwd repo, and tagged with `active_repo` (its name).
+  local queue qroot="$repo_root" active="" active_name=""
+  if declare -F active-get >/dev/null 2>&1; then
+    active=$(active-get 2>/dev/null) || active=""
+    if [ -n "$active" ] && [ "$active" != "$repo_root" ]; then qroot="$active"; else active=""; fi
+  fi
+  queue=$(sl-queue-json "$qroot" "$queue_source" 2>/dev/null) || queue=""
   [ -n "$queue" ] || queue="null"
+  if [ -n "$active" ] && [ "$queue" != "null" ]; then
+    active_name=$(sl-origin-name "$active"); [ -n "$active_name" ] || active_name=$(basename "$active")
+    queue=$(printf '%s' "$queue" | jq -c --arg a "$active_name" '. + {active_repo: $a}' 2>/dev/null) || queue="null"
+  fi
   local repo_name ci
   repo_name=$(sl-origin-name "$repo_root")
   [ -n "$repo_name" ] || repo_name=$(basename "$repo_root")

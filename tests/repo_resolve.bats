@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
 # Tests for _repos/resolve.sh (repo-resolve) and `repos.sh resolve|switch`
 # (T20261031-139856, PR 2). Hermetic: temp registry via CLAUDE_CONFIG_DIR,
-# real git repos, a fake pbcopy, the Claude version injected with
-# CCXP_CLAUDE_VERSION.
+# real git repos. `switch` sets the active-repo pointer (T20261209-117117).
 
 load test_helper
 
@@ -12,8 +11,6 @@ setup() {
   ROOT="$(cd "$BATS_TEST_TMPDIR" && pwd -P)/ws"
   mkdir -p "$ROOT"
   export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/cfg"
-  export CCXP_NO_CLIPBOARD=1
-  export CCXP_CLAUDE_VERSION="2.1.311"
   unset CCXP_REPO
   REG="$CLAUDE_CONFIG_DIR/ccxp-repos.json"
 }
@@ -178,13 +175,15 @@ fixture() {
   [ "$output" = "$ROOT/other" ]
 }
 
-@test "switch prints the /cd line on its own first line" {
+@test "switch sets the active pointer and prints it on its own first line" {
   fixture
   run bash "$REPOS" switch sdl
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "/cd $ROOT/synx-data-labs" ]
-  [[ "$output" == *"Type it yourself; I cannot run /cd"* ]]
-  [[ "$output" == *"other repo"* ]]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "Active repo: $ROOT/synx-data-labs" ]
+  [[ "$output" == *"working directory did not change"* ]]
+  [[ "$output" != *"/cd "* ]]
+  [ "$(cat "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo")" = "$ROOT/synx-data-labs" ]
+  [ "$(ls -l "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo" | cut -c1-10)" = "-rw-------" ]
 }
 
 @test "switch ambiguity lists candidates with exit 3" {
@@ -195,12 +194,11 @@ fixture() {
   [[ "$output" == *"$ROOT/synx-skills"* ]]
 }
 
-@test "switch with no match exits 4, no query exits 2, and it never runs cd or checkout" {
+@test "switch with no match exits 4 and writes nothing; a switch never runs cd or checkout" {
   fixture
   run bash "$REPOS" switch zzzz
   [ "$status" -eq 4 ]
-  run bash "$REPOS" switch
-  [ "$status" -eq 2 ]
+  [ ! -e "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo" ]
   cd "$ROOT/other"
   before="$(git rev-parse HEAD)"
   branch="$(git symbolic-ref --short HEAD)"
@@ -215,64 +213,26 @@ fixture() {
   cd "$ROOT/other"
   run bash "$REPOS" switch other
   [ "$status" -eq 0 ]
-  [[ "$output" == "Already in $ROOT/other."* ]]
+  [[ "$output" == "Already in $ROOT/other;"* ]]
+  [ ! -e "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo" ]
 }
 
-@test "version gate below/at/unknown" {
-  fixture
-  CCXP_CLAUDE_VERSION="2.1.245" run bash "$REPOS" switch sdl
-  [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "cd $ROOT/synx-data-labs && claude" ]
-  [[ "$output" == *"below 2.1.246"* ]]
-  CCXP_CLAUDE_VERSION="2.1.246 (Claude Code)" run bash "$REPOS" switch sdl
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "/cd $ROOT/synx-data-labs" ]
-  CCXP_CLAUDE_VERSION="2.2.0" run bash "$REPOS" switch sdl
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "/cd $ROOT/synx-data-labs" ]
-  CCXP_CLAUDE_VERSION="10.0.0" run bash "$REPOS" switch sdl
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "/cd $ROOT/synx-data-labs" ]
-  CCXP_CLAUDE_VERSION="1.99.999" run bash "$REPOS" switch sdl
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "cd $ROOT/synx-data-labs && claude" ]
-  CCXP_CLAUDE_VERSION="not-a-version" run bash "$REPOS" switch sdl
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "cd $ROOT/synx-data-labs && claude" ]
-}
-
-@test "path with spaces" {
+@test "path with spaces is stored verbatim" {
   mkrepo "$ROOT/with space/my repo"
   bash "$REPOS" scan "$ROOT" >/dev/null
   run bash "$REPOS" switch "my repo"
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "/cd \"$ROOT/with space/my repo\"" ]
-  [[ "$output" == *"cd $(printf '%q' "$ROOT/with space/my repo") && claude"* ]]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "Active repo: $ROOT/with space/my repo" ]
+  [ "$(cat "$CLAUDE_CONFIG_DIR/state/ccxp-active-repo")" = "$ROOT/with space/my repo" ]
 }
 
-@test "switch copies the line with pbcopy when present" {
-  fixture
-  mkdir -p "$BATS_TEST_TMPDIR/fakebin"
-  printf '#!/bin/sh\ncat > "%s/clip"\n' "$BATS_TEST_TMPDIR" >"$BATS_TEST_TMPDIR/fakebin/pbcopy"
-  chmod +x "$BATS_TEST_TMPDIR/fakebin/pbcopy"
-  unset CCXP_NO_CLIPBOARD
-  PATH="$BATS_TEST_TMPDIR/fakebin:$PATH" run bash "$REPOS" switch sdl
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"(copied to the clipboard)"* ]]
-  [ "$(cat "$BATS_TEST_TMPDIR/clip")" = "/cd $ROOT/synx-data-labs" ]
-}
-
-@test "repo.sh forwards switch" {
+@test "repo.sh forwards switch and active" {
   fixture
   run bash "$REPO_ROOT/repo/scripts/repo.sh" switch sdl
   [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "/cd $ROOT/synx-data-labs" ]
-}
-
-@test "a path with special characters gets only the cd form" {
-  mkrepo "$ROOT/odd \$name's repo"
-  bash "$REPOS" scan "$ROOT" >/dev/null
-  run bash "$REPOS" switch "odd"
-  [ "$status" -eq 0 ]
-  [[ "$(printf '%s\n' "$output" | sed -n 1p)" == "cd "*" && claude" ]]
-  [ "$(printf '%s\n' "$output" | grep -c '^/cd ')" = "0" ]
-  [[ "$output" == *"special characters"* ]]
-  [[ "$output" != *"Type it yourself"* ]]
+  [ "$(printf '%s\n' "$output" | sed -n 1p)" = "Active repo: $ROOT/synx-data-labs" ]
+  run bash "$REPO_ROOT/repo/scripts/repo.sh" active
+  [ "$output" = "Active repo: $ROOT/synx-data-labs" ]
 }
 
 @test "~user style values are paths, not names" {
