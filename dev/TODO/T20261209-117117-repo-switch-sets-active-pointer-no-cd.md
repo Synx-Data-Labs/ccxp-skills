@@ -1,8 +1,11 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 source: owner request via job #1871, 2026-12-09
 description: /repo switch sets an active-repo pointer for ccxp lookups instead of printing a cd line
+claimed_by: cc1-50ac6891:7c416de3d8cab575
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261209-117117: /repo switch re-points ccxp at another clone (no cd)
