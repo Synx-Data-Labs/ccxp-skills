@@ -10,13 +10,14 @@ TODO_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./_lib.sh
 source "$TODO_SCRIPTS_DIR/_lib.sh"
 
+TODO_QUEUE_DIR_EXPLICIT="${TODO_QUEUE_DIR:-}"
 TODO_QUEUE_DIR="$(todo-default-queue-dir)"
 QUEUE_FILE="$TODO_QUEUE_DIR/dev/TODO/queue.md"
 TODO_DIR="$TODO_QUEUE_DIR/dev/TODO"
 PARKING_DIR="$TODO_QUEUE_DIR/dev/PARKING"
 
 function todo-list-main() {
-  [ "$TODO_QUEUE_DIR" = "." ] || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$TODO_QUEUE_DIR" >&2
+  { [ -n "$TODO_QUEUE_DIR_EXPLICIT" ] || [ "$TODO_QUEUE_DIR" = "." ]; } || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$TODO_QUEUE_DIR" >&2
   # Dimension filters / grouping (T20261114-380745) are answered by task-query.sh;
   # without them the output below is unchanged (golden-file tested).
   local a

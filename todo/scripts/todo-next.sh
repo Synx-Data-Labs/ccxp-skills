@@ -61,7 +61,7 @@ function todo-next-main() {
      && { [ "$skip_gated" = 1 ] || [ "$check" = 1 ] || [ "$ids" = 1 ] || [ -n "$tiers" ] || [ -n "$exclude" ]; }; then
     TODO_QUEUE_DIR="."; QUEUE_FILE="./dev/TODO/queue.md"
   fi
-  [ "$TODO_QUEUE_DIR" = "." ] || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$TODO_QUEUE_DIR" >&2
+  { [ -n "$TODO_QUEUE_DIR_EXPLICIT" ] || [ "$TODO_QUEUE_DIR" = "." ]; } || printf '(backlog of the active repo %s; /repo switch --clear to reset)\n' "$TODO_QUEUE_DIR" >&2
   if [ ! -f "$QUEUE_FILE" ]; then
     [ "$check" = 1 ] && return 1
     printf 'No dev/TODO/queue.md found at %s\n' "$QUEUE_FILE"
