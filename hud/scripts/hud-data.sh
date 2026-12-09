@@ -121,7 +121,7 @@ hud-data() {
   local queue qroot="$repo_root" active="" active_name=""
   if declare -F active-get >/dev/null 2>&1; then
     active=$(active-get 2>/dev/null) || active=""
-    if [ -n "$active" ] && [ "$active" != "$repo_root" ]; then qroot="$active"; else active=""; fi
+    if [ -n "$active" ] && [ "$active" != "$(cd -P "$repo_root" 2>/dev/null && pwd -P)" ]; then qroot="$active"; else active=""; fi
   fi
   queue=$(sl-queue-json "$qroot" "$queue_source" 2>/dev/null) || queue=""
   [ -n "$queue" ] || queue="null"

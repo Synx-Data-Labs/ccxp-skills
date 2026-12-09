@@ -28,7 +28,7 @@ leapfrog everything else in the queue. Plain `/top` (no `--before`) is for
 "this is now the most important thing, full stop"; `--before` is for
 "this must come before *that one task*, wherever *that* currently sits."
 
-**Active repo (`/repo switch`).** With an active-repo pointer set, a bare `top.sh` run resolves ids in that clone and only `--dry-run` works there; a real write exits 5 ("read-only"). To change another repo's queue, work from a fresh clone of it, or pass `--repo <path>` explicitly. Never `cd` or check out to get around it.
+**Active repo (`/repo switch`).** With an active-repo pointer set, only a bare `top.sh --dry-run` previews that clone's queue; a real run always acts on the cwd repo (a pointer set by another session must never redirect `/drive` or `/new-task`). To change another repo's queue, work from a fresh clone of it, or pass `--repo <path>` explicitly. Never `cd` or check out to get around it.
 
 ## Behavior
 

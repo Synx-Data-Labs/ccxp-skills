@@ -35,7 +35,7 @@ Commands are shown relative to the plugin root; skills call them as `<skills-roo
   - File: `${CCXP_ACTIVE_REPO_FILE:-<profile dir>/state/ccxp-active-repo}`, one absolute path, mode 600, written with temp + mv.
   - `active-get` exits 0 (valid), 1 (none), 3 (stale: folder gone or no longer a repo with `dev/TODO/`; ignored with a note).
   - `active-queue-dir` is what read-only backlog scripts call: the pointer when it names a repo other than the cwd's, else `.`.
-  - Followers: `todo-list.sh`, `todo-next.sh` (interactive only), `queue-op.sh` (`--dry-run` only; a real write exits 5), `hud-data.sh` (queue cell).
+  - Followers: `todo-list.sh`, `todo-next.sh` (interactive only), `queue-op.sh` (`--dry-run` previews only; a real run acts on the cwd repo, since the pointer is per profile and other sessions' `/drive` files tasks through it), `hud-data.sh` (queue cell).
   - Not followers by design: anything that claims, writes or commits (`/drive`, `/autopilot`, `/todo sweep`, `/claim`).
 
 ## Files
