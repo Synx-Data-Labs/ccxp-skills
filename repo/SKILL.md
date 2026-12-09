@@ -56,4 +56,4 @@ Run `bash <skills-root>/repo/scripts/repo.sh active` and show the output (`Activ
 - Read-only toward every repo: the scripts only read, and you must not run `cd`, `git checkout`, `git fetch` or any claim in another repo.
 - Mutating work in a repo other than the one this session started in is never done in-session. Use a fresh clone or a detached job (`/drive` Phase 1.5).
 - Every repo is assumed to belong to the same org and GitHub account as the current one; nothing here probes or switches accounts.
-- The HUD shows the current repo's identity; only its queue cell follows the pointer.
+- The HUD shows the current repo's identity; only its queue cell follows the pointer. The cell reads the active clone's `origin/<default>` and keeps its existing rate-limited detached `git fetch origin <default>` (it writes only inside `.git`, as for the cwd repo); it never touches the working tree.
