@@ -17,7 +17,7 @@ scheduled: 2026-12-07
 - `/repo switch` with a repo name writes a per-profile pointer file (mode 600); it never runs or prints `cd`/`/cd`.
 - Read-only backlog consumers follow it: HUD queue cell, `/todo list` and `next`, `/stage`/`/top`/`/bottom` dry runs, the ccxp-agent dispatcher.
 - `switch` with no target or `--clear` resets; `/repo active` and bare `/repo` show it.
-- Writers (`/drive`, `/autopilot`, `/todo sweep`, real `/stage` writes) never follow it.
+- Writers (`/drive`, `/autopilot`, `/todo sweep`, real `/stage`/`/top`/`/bottom` runs) never follow it.
 
 ## Problem
 
@@ -39,7 +39,7 @@ scheduled: 2026-12-07
 
 - `_repos/active.sh`: pointer file `state/ccxp-active-repo` under the profile dir (overridable with `CCXP_ACTIVE_REPO_FILE`); `active-get` (0 valid, 1 none, 3 stale), `active-set`, `active-clear`, `active-queue-dir`.
 - `repos.sh switch` with a name or `--clear` sets/clears; `repos.sh active` shows; bare list ends with the pointer. The `/cd` line, version gate and pbcopy code are removed.
-- Consumers converted: `todo-list.sh`, `todo-next.sh` (interactive only), `queue-op.sh` (dry run only, a real write exits 5), `hud-data.sh` (queue tagged `active_repo`), `agent-pairing/assets/ccxp-agent.md`; docs in `repo`, `stage`, `top`, `bottom`, `todo` SKILL.md and READMEs.
+- Consumers converted: `todo-list.sh`, `todo-next.sh` (interactive only), `queue-op.sh` (dry run only; a real run always acts on the cwd repo, a finding of the PR review: the pointer is per profile and `/drive` and `/new-task` write queues in other clones), `hud-data.sh` (queue tagged `active_repo`), `agent-pairing/assets/ccxp-agent.md`; docs in `repo`, `stage`, `top`, `bottom`, `todo` SKILL.md and READMEs.
 - Alternatives rejected:
   - Per-session file keyed by session id: the HUD and the dispatcher share no stable session key; per-profile matches where `ccxp-repos.json` lives.
   - Letting `/stage` write into the pointed-at clone: mutates a clone another session may own (`/repo` rule, `/drive` Phase 1.5).
@@ -59,7 +59,7 @@ scheduled: 2026-12-07
 |---|---|---|
 | `_repos/active.sh` | whole file | new pointer reader/writer |
 | `_repos/repos.sh` | `repos-switch`, `repos-active` | switch sets or clears, active shows |
-| `_queue/queue-op.sh` | arg parsing | pointer for dry runs, exit 5 on writes |
+| `_queue/queue-op.sh` | arg parsing | pointer for dry runs only |
 | `todo/scripts/_lib.sh`, `todo-list.sh`, `todo-next.sh` | queue dir default | backlog follows pointer |
 | `hud/scripts/hud-data.sh` | queue cell | queue read from the pointed-at clone |
 | `agent-pairing/assets/ccxp-agent.md` | repo context, freshness | dispatcher lookups |
@@ -67,7 +67,7 @@ scheduled: 2026-12-07
 ## Test plan
 
 - [x] Run `bats tests/repo_active.bats tests/repo_resolve.bats tests/repos.bats tests/agent_pairing.bats`.
-- `tests/repo_active.bats`: set/clear/show, stale pointer, mode 600, no cd/HEAD/branch change, todo-list/next follow, explicit `TODO_QUEUE_DIR` wins, automation flags ignore, queue-op dry run vs exit 5, HUD `active_repo`, doc strings.
+- `tests/repo_active.bats`: set/clear/show, stale pointer, mode 600, no cd/HEAD/branch change, todo-list/next follow, explicit `TODO_QUEUE_DIR` wins, automation flags ignore, queue-op dry run vs real run on cwd, HUD `active_repo`, doc strings.
 - `tests/repo_resolve.bats` switch tests rewritten for the pointer; `tests/agent_pairing.bats` size cap (45000 B) still green.
 
 ## Done criteria

@@ -119,18 +119,24 @@ setup() {
   [[ "$output" == T20260101-000001* ]]
 }
 
-@test "queue-op dry run reads the pointed-at repo; a real write is refused (exit 5)" {
+@test "queue-op dry run reads the pointed-at repo; a real run always acts on the cwd repo" {
   cd "$ROOT/here"
   bash "$REPOS" switch there >/dev/null
   run bash "$REPO_ROOT/stage/scripts/stage.sh" --dry-run T20260101-000002
   [ "$status" -eq 3 ]
+  # a real run does not see the pointed-at repo's task, and writes nothing there
   run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000002
-  [ "$status" -eq 5 ]
-  [[ "$output" == *"read-only"* ]]
+  [ "$status" -eq 1 ]
   [ -z "$(git -C "$ROOT/there" status --porcelain)" ]
+  # a task created in the cwd repo is staged in the cwd repo despite the pointer
+  printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000005: Fresh\n' >dev/TODO/T20260101-000005-fresh.md
+  run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000005
+  [ "$status" -eq 0 ]
+  grep -q T20260101-000005 "$ROOT/here/dev/TODO/queue.md"
+  ! grep -q T20260101-000005 "$ROOT/there/dev/TODO/queue.md"
 }
 
-@test "queue-op with an explicit --repo or no pointer writes as before" {
+@test "queue-op with an explicit --repo writes there even with a pointer set" {
   cd "$ROOT/here"
   printf -- '---\nstatus: Open\nestimation: 1\n---\n\n# T20260101-000003: New\n' >dev/TODO/T20260101-000003-new.md
   run bash "$REPO_ROOT/stage/scripts/stage.sh" T20260101-000003
