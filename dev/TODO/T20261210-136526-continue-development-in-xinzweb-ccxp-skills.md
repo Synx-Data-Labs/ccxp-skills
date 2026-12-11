@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 estimation: 1
 needs: [owner-decision]
 source: owner decision via home-profile session, 2026-12-10
@@ -7,6 +7,9 @@ related: T20261210-120922
 owner: xinzweb
 type: chore
 description: Copy this public repo with history to xinzweb/ccxp-skills and continue development there
+claimed_by: cc1-50ac6891:7a98053e755e593b
+claimed_role: interactive
+scheduled: 2026-12-07
 ---
 
 # T20261210-136526: Continue ccxp-skills development in new public repo xinzweb/ccxp-skills
