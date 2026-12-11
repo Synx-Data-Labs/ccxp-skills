@@ -1,5 +1,10 @@
 # ccxp-skills
 
+> **Development has moved.** This repository is no longer actively developed.
+> Development continues at <https://github.com/xinzweb/ccxp-skills>, with full
+> history and the same version series. File issues and PRs there. To install,
+> use `xinzweb/ccxp-skills` as the marketplace source.
+
 Shared Claude Code skills for the ccxp-family workflow suite (task
 lifecycle, PR automation, CI/RCA, retros) plus general-purpose dev-tool
 skills — maintained in one place and used across every repo on a given
