@@ -106,3 +106,4 @@ reprioritize.
 - [T20261207-304946](T20261207-304946-consent-as-native-permission-rules.md): Consent list: express standing allow and deny as native permission rules
 - [T20261207-514966](T20261207-514966-ci-auto-rca-scope-and-cost-caps.md): CI auto-RCA: scope and cost caps, evidence rule
 - [T20261207-156817](T20261207-156817-retro-deviation-rate-and-rejected-pr-review.md): Retro: deviation rate and human-rejected PR review
+- [T20261210-136526](T20261210-136526-continue-development-in-xinzweb-ccxp-skills.md): Continue ccxp-skills development in new public repo xinzweb/ccxp-skills
