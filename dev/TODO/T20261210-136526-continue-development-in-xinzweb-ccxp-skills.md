@@ -1,7 +1,6 @@
 ---
 status: In Progress
 estimation: 1
-needs: [owner-decision]
 source: owner decision via home-profile session, 2026-12-10
 related: T20261210-120922
 owner: xinzweb
@@ -30,6 +29,13 @@ scheduled: 2026-12-07
 - Archiving / README change on the org repo.
 - Switching the marketplace source on each profile.
 
-## Open questions
+## Decisions
 
-- Versioning continuity: keep the current plugin version and the `ccxp-skills--v{version}` tag series, or restart? Owner to decide; not decided here.
+- Versioning (owner, 2026-12-10: "keep the same versioning"): xinzweb/ccxp-skills continues the current version series (`ccxp-skills--v{version}` tags, `plugin.json` version) with no reset; the next release follows 6.14.0.
+
+## Progress (2026-12-10)
+
+- New public repo https://github.com/xinzweb/ccxp-skills created; all branches and tags pushed from a bare mirror clone (no `refs/pull/*`). Secret scan of full history: 7 pattern hits, all test fixtures.
+- This PR adds the README pointer in the org repo; development stops here.
+- Marketplace source on `~/.claude-home` and `~/.claude-work` switched to xinzweb/ccxp-skills (marketplace and plugin name unchanged).
+- Not done (owner): archive the org repo; refresh the plugin install in live sessions.
